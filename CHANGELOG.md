@@ -7,6 +7,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-08
+
+This is a minor release (1.11.0) under docs/release/stability-policy.md,
+not a patch, because it can newly block a change that passed before:
+`allow_new_dependencies: false` now reports more dependency files. A
+contract with that field set to false that passed an edit to one of the
+manifests or lockfiles the rule missed (the list is in the first entry
+below) now soft-blocks it (exit 1). The 20 file names matched before still
+match, nothing that blocked stops blocking, and the contract schema does not
+change. The rest of the release is documentation, tests that pin existing
+behaviour, and CI pin moves.
+
 ### Fixed
 
 - **`allow_new_dependencies: false` now reports the dependency files it
