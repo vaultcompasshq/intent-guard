@@ -30,7 +30,7 @@ The second is the change
 budget, an optional block on the contract that is evaluated from paths alone,
 offline and without a model: a path matching `protected_paths` is a hard
 block, and a path outside `allowed_paths`, a changed-file count over
-`max_files`, or an edit to a manifest or lockfile when
+`max_files`, or an edit to a [listed manifest or lockfile](docs/cli-reference.md#dependency-files) when
 `allow_new_dependencies` is false are soft blocks. A missing or unapproved
 contract fails too, because a gate with nothing to check against is not a
 gate that passed. A budget block does not appear on a contract by itself:

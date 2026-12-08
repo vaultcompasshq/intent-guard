@@ -31,12 +31,84 @@ export interface BudgetResult {
   violations: BudgetViolation[];
 }
 
-/** Manifest/lockfile paths whose edit implies a dependency change. */
-const MANIFEST_RE =
-  /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|cargo\.toml|cargo\.lock|go\.mod|go\.sum|pyproject\.toml|requirements\.txt|poetry\.lock|gemfile|gemfile\.lock|composer\.json|composer\.lock|pom\.xml|build\.gradle|gradle\.lockfile)$/i;
+/**
+ * Dependency manifests and lockfiles: an edit to one of these is what
+ * `allow_new_dependencies: false` reports. The list is stated once for users,
+ * in the "Dependency files" section of docs/cli-reference.md, and a test in
+ * tests/budget.test.ts fails when that section and this list disagree, so a
+ * name added here is added there in the same change.
+ *
+ * Names are lowercase because the comparison is case-insensitive: a file a
+ * case-insensitive checkout would open as the manifest is treated as the
+ * manifest. Every name is compared with the whole last segment of the path,
+ * so `package.json.bak` is not a manifest and neither is anything under a
+ * directory named `go.mod`.
+ */
+const DEPENDENCY_FILE_NAMES: ReadonlySet<string> = new Set([
+  // Node
+  "package.json",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "bun.lock",
+  "bun.lockb",
+  // Python (requirements files are the pattern below)
+  "pyproject.toml",
+  "poetry.lock",
+  "uv.lock",
+  "pdm.lock",
+  "pipfile",
+  "pipfile.lock",
+  "setup.py",
+  "setup.cfg",
+  // Java and Kotlin (Maven, Gradle)
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "settings.gradle",
+  "settings.gradle.kts",
+  "gradle.lockfile",
+  "libs.versions.toml",
+  // Go
+  "go.mod",
+  "go.sum",
+  "go.work",
+  "go.work.sum",
+  // Rust
+  "cargo.toml",
+  "cargo.lock",
+  // Ruby (gemspecs are the suffix below)
+  "gemfile",
+  "gemfile.lock",
+  // PHP
+  "composer.json",
+  "composer.lock",
+]);
+
+/**
+ * `requirements.txt`, `requirements.in`, and the same with a `-`, `_` or `.`
+ * suffix before the extension (`requirements-dev.txt`). The separator is
+ * required, so `requirementsfoo.txt` is not one, and so is the stem, so
+ * `my-requirements.txt` is not one either.
+ */
+const REQUIREMENTS_FILE_RE = /^requirements(?:[-_.][^/]*)?\.(?:txt|in)$/;
+
+/** A `.txt` or `.in` file directly inside a directory named `requirements`. */
+const REQUIREMENTS_DIR_FILE_RE = /^[^/]+\.(?:txt|in)$/;
 
 function isManifestPath(path: string): boolean {
-  return MANIFEST_RE.test(path.toLowerCase());
+  const segments = path.toLowerCase().split("/");
+  const name = segments[segments.length - 1];
+  if (DEPENDENCY_FILE_NAMES.has(name)) return true;
+  if (REQUIREMENTS_FILE_RE.test(name)) return true;
+  if (name.length > ".gemspec".length && name.endsWith(".gemspec")) return true;
+  return (
+    segments.length > 1 &&
+    segments[segments.length - 2] === "requirements" &&
+    REQUIREMENTS_DIR_FILE_RE.test(name)
+  );
 }
 
 function escapeRegExp(segment: string): string {

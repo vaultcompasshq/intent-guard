@@ -7,6 +7,68 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`allow_new_dependencies: false` now reports the dependency files it
+  passed before, so it can newly block you.** The rule matched a closed set
+  of 20 file names, and an edit to any other manifest or lockfile of the same
+  ecosystems passed with no violation and no note, while the reference said
+  any manifest edit flags. It now also reports `npm-shrinkwrap.json` and
+  `pnpm-workspace.yaml`; `Pipfile`, `Pipfile.lock`, `uv.lock`, `pdm.lock`,
+  `setup.py`, `setup.cfg`, `requirements-dev.txt` and every other
+  `requirements*.txt` or `requirements*.in`, and a `.txt` or `.in` file
+  directly inside a `requirements/` directory; `build.gradle.kts`,
+  `settings.gradle`, `settings.gradle.kts` and `libs.versions.toml`;
+  `go.work` and `go.work.sum`; and `*.gemspec`. The 20 names matched before
+  still match. A contract with `allow_new_dependencies: false` that passed a
+  change to one of these files now soft-blocks it (exit 1); approve the
+  change by setting the field to true or leaving it out, as for any other
+  dependency file. The name is still compared with the whole last path
+  segment at any depth, ignoring case, so `package.json.bak` and a directory
+  named `go.mod` are not matched. No ecosystem was added: .NET, Deno, Swift
+  and others are not on the list, and the reference now says so. Each name
+  has a test, at the repository root and nested, with near-miss names that
+  must not match.
+
+### Documentation
+
+- **The files `allow_new_dependencies` watches are listed, in one place.**
+  `docs/cli-reference.md` has a "Dependency files" section with the exact
+  list and how a path is compared with it; the README, the budget table and
+  the contract schema's field description point to it. A test fails when the
+  documented table and the tested list differ.
+- **`hard_block_on_critical_constraints` is documented as what it is: a
+  setting that is accepted and currently changes nothing.** A drift score at
+  or above the `hard_block` threshold already hard-blocks whatever the
+  constraint's priority, and a critical constraint violation that scores
+  lower is not raised to a hard block, so `true` and `false` give the same
+  result. `docs/cli-reference.md`, the drift-guard `SKILL.md` (its
+  description and its score table) and
+  `examples/intent-guard.config.example.yaml` each said or implied that the
+  setting controls a hard block on critical constraints; they now say it does
+  nothing and link to
+  [issue 96](https://github.com/vaultcompasshq/intent-guard/issues/96),
+  where giving it an effect or removing it is still open. No behaviour
+  changed, and the key is still accepted, so existing config files load as
+  before.
+- `docs/INVARIANTS.md` gains a section for the pull-request property that
+  under `--trust-base` the contract judged is the base's and only the base's,
+  with and without `--no-require-frozen`, and names the list
+  `allow_new_dependencies` matches.
+
+### Tests
+
+- The verdict of `check --base <ref> --trust-base <ref> --no-require-frozen`
+  is pinned. No test asserted the exit code, or which contract was judged,
+  for that flag pair. Nine tests in `packages/skill/tests/trust-base.test.ts`
+  now do: an unfrozen base contract passes a change inside its
+  `allowed_paths` and blocks one outside, naming the file; a head that widens
+  that contract is still judged by the base's; a contract that exists only
+  on the head is not judged (exit 0 with a `skipReason`); and an empty or
+  schema-invalid base contract blocks with exit 1 and a reason beginning
+  `Intent contract is invalid`, with the frozen requirement on or off. No
+  behaviour changed.
+
 ### Changed
 
 - The CI conductor action pin and the @vaultcompass/conductor devDependency move to 0.19.2, and the CI gate pin and the gate devDependencies move to dep-guard 0.21.0 and vault-guard 1.13.6, the versions conductor 0.19.2 installs by default.

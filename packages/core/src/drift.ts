@@ -434,6 +434,11 @@ export function scoreDrift(
   const overall = Math.min(100, Math.max(weighted, floor));
   let action = driftActionForScore(overall, thresholds);
 
+  // No observable effect today: driftActionForScore has already returned
+  // "hard_block" for any overall at or above thresholds.hard_block, so neither
+  // hard_block_on_critical_constraints nor criticalViolated changes the
+  // result. Kept as it is, and documented as doing nothing, until
+  // https://github.com/vaultcompasshq/intent-guard/issues/96 is ruled on.
   if (hardBlockCritical && criticalViolated && overall >= thresholds.hard_block) {
     action = "hard_block";
   }
