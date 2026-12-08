@@ -1,0 +1,62 @@
+name: Wrong verdict
+description: intent-guard flagged drift for an in-scope change, or did not flag an out-of-scope one
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste private code.** intent-guard judges the paths a change touched, not its diff, so paths and contract fields are enough. Rename anything private.
+  - type: input
+    id: version
+    attributes:
+      label: intent-guard version
+      description: Output of `intent-guard --version` or npm package version
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Which way was it wrong?
+      options:
+        - Flagged drift or a budget block for a change that was in scope
+        - Did not flag a change that was out of scope or over budget
+    validations:
+      required: true
+  - type: textarea
+    id: contract
+    attributes:
+      label: Contract fields involved
+      description: The relevant parts only, e.g. allowed_paths, out_of_scope, protected_paths, max_files, constraints. Redact anything private.
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: paths
+    attributes:
+      label: Changed paths that matter
+      description: The paths the finding named, or the ones you expected it to name.
+    validations:
+      required: true
+  - type: textarea
+    id: verdict
+    attributes:
+      label: Verdict and reason (from intent-guard output)
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: trust-base
+    attributes:
+      label: Was --trust-base used?
+      options:
+        - "Yes"
+        - "No"
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, and why?
+    validations:
+      required: true
