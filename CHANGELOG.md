@@ -7,6 +7,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- The CI gate pin and the intent-guard devDependency move to intent-guard 1.11.0. The conductor, dep-guard and vault-guard pins are unchanged.
+
 ## [1.11.0] - 2026-12-08
 
 This is a minor release (1.11.0) under docs/release/stability-policy.md,
