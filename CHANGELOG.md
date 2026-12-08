@@ -9,6 +9,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- The CI conductor action pin and the @vaultcompass/conductor devDependency move to 1.0.0, and the gate devDependencies move to dep-guard 0.22.1, vault-guard 1.15.0 and intent-guard 1.11.0, the versions conductor 1.0.0 installs by default.
 - The CI gate pin and the intent-guard devDependency move to intent-guard 1.11.0. The conductor, dep-guard and vault-guard pins are unchanged.
 
 ## [1.11.0] - 2026-12-08
