@@ -42,7 +42,7 @@
   "devDependencies": {
     "@vaultcompass/conductor": "0.19.2",
     "@vaultcompass/dep-guard": "0.21.0",
-    "@vaultcompass/intent-guard": "1.10.6",
+    "@vaultcompass/intent-guard": "1.11.0",
     "@vaultcompass/intent-guard-schema": "workspace:*",
     "@vaultcompass/vault-guard": "1.13.6",
     "vitest": "^4.1.12",
