@@ -3,8 +3,8 @@ name: drift-guard
 description: >-
   Score drift from the frozen Intent Contract at Superpowers handoff boundaries.
   Use after brainstorming before writing-plans, after writing-plans before
-  test-driven-development, and before verification-before-completion. Warns or
-  soft-blocks based on score; hard-blocks only on critical constraint violations.
+  test-driven-development, and before verification-before-completion. Warns,
+  soft-blocks or hard-blocks based on the drift score alone.
 ---
 
 # Drift Guard
@@ -77,9 +77,18 @@ the change in plain words. The scorer subtracts tokens that also appear in
 | 26-50 | Info: drift trending |
 | 51-70 | Warn: show diff vs contract |
 | 71-85 | Soft block: confirm to continue |
-| 86-100 | Hard block on critical constraints |
+| 86-100 | Hard block |
 
-Configurable via `.intent-guard/config.yaml`; see `examples/intent-guard.config.example.yaml`.
+The action comes from the score alone. A critical constraint violation raises
+the score to at least the soft-block band; it is a hard block only when the
+score reaches 86, and a score of 86 or more is a hard block whatever the
+priority of the constraint behind it.
+
+The thresholds are configurable via `.intent-guard/config.yaml`; see
+`examples/intent-guard.config.example.yaml`. The
+`hard_block_on_critical_constraints` setting in that file is accepted and
+currently changes nothing
+([issue 96](https://github.com/vaultcompasshq/intent-guard/issues/96)).
 
 ## When blocked
 

@@ -13,10 +13,14 @@
  *
  * The floors here are deliberately narrow. They bound what a value may be, not
  * what a project may decide: a team that only wants to block on maximum drift
- * can still set every band to 100, and a team that trusts its own critical
- * constraints can still turn `hard_block_on_critical_constraints` off. What is
- * refused is a value outside the range the scorer can ever produce, which is
- * never a policy anybody chose on purpose.
+ * can still set every band to 100. What is refused is a value outside the
+ * range the scorer can ever produce, which is never a policy anybody chose on
+ * purpose.
+ *
+ * `hard_block_on_critical_constraints` is checked to be a boolean so existing
+ * config files keep loading, and currently changes nothing: a score at or
+ * above the hard_block threshold already hard-blocks (see the note in
+ * drift.ts, and https://github.com/vaultcompasshq/intent-guard/issues/96).
  */
 
 import { DRIFT_THRESHOLDS } from "./rubric.js";
