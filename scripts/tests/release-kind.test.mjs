@@ -1048,6 +1048,81 @@ describe(".github/workflows hardening", () => {
     }
     expect(total).toBeGreaterThan(0);
   });
+
+  // The 2026-12-09 audit's M2. In a job that runs the conductor action,
+  // nothing before that step may run code from the pull request: no
+  // install, build, test or repository script, no local action, and no
+  // dependency cache restore. An install runs the head's own root lifecycle
+  // scripts, which can write GITHUB_ENV or GITHUB_PATH before the gates
+  // start. This is an allowlist, not a denylist: a step before the action
+  // is a checkout, a setup-node with no cache, or a run step named in
+  // PRE_GATE_RUN_STEPS, so a new step there is added here on purpose.
+  const PRE_GATE_RUN_STEPS = new Set(["Refuse pull requests with bot co-author trailers"]);
+
+  // null when the job does not run the conductor action; otherwise the
+  // steps before it that are not allowed there.
+  function stepsBeforeGatesNotAllowed(job) {
+    const steps = jobSteps(job);
+    const at = steps.findIndex(
+      (step) => typeof step.uses === "string" && step.uses.startsWith("vaultcompasshq/conductor@"),
+    );
+    if (at === -1) return null;
+    return steps
+      .slice(0, at)
+      .filter((step) => {
+        if (typeof step.uses === "string" && step.run === undefined) {
+          if (step.uses.startsWith("actions/checkout@")) return false;
+          if (step.uses.startsWith("actions/setup-node@")) {
+            const options = step.with ?? {};
+            return (
+              options.cache !== undefined ||
+              options["cache-dependency-path"] !== undefined ||
+              options["package-manager-cache"] !== false
+            );
+          }
+          return true;
+        }
+        if (typeof step.run === "string" && step.uses === undefined) return !PRE_GATE_RUN_STEPS.has(step.name);
+        return true;
+      })
+      .map((step) => step.name ?? step.uses ?? step.run ?? "(a step with neither uses nor run)");
+  }
+
+  it("runs nothing from the pull request before the conductor action in any job", () => {
+    let total = 0;
+    for (const name of workflowNames()) {
+      for (const { id, job } of parsedJobs(readWorkflow(name))) {
+        const bad = stepsBeforeGatesNotAllowed(job);
+        if (bad === null) continue;
+        total += 1;
+        expect({ name, id, bad }).toEqual({ name, id, bad: [] });
+      }
+    }
+    // The guardrails job in ci.yml at least, so this cannot pass by finding
+    // no conductor step at all.
+    expect(total).toBeGreaterThan(0);
+  });
+
+  it("goes red on an install, a pnpm setup, a dependency cache and a local action before the gates", () => {
+    const checkout = { uses: "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0" };
+    const gates = { name: "Run the guardrail gates", uses: "vaultcompasshq/conductor@f84527160ff9ae193dc8225893ce5fb4f1ff0e40" };
+    const after = { name: "Test after the gates", run: "pnpm install --frozen-lockfile && pnpm test" };
+    const job = (...steps) => ({ steps: [checkout, ...steps, gates, after] });
+    const node = (options) => ({ uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1", with: options });
+    const nodeOk = node({ "node-version": 22, "package-manager-cache": false });
+    expect(stepsBeforeGatesNotAllowed(job(nodeOk))).toEqual([]);
+    expect(stepsBeforeGatesNotAllowed(job(nodeOk, { name: "Install", run: "pnpm install --frozen-lockfile" }))).toEqual(["Install"]);
+    expect(stepsBeforeGatesNotAllowed(job({ run: "node scripts/x.mjs" }))).toEqual(["node scripts/x.mjs"]);
+    expect(stepsBeforeGatesNotAllowed(job({ uses: "pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413" }))).toHaveLength(1);
+    expect(stepsBeforeGatesNotAllowed(job({ uses: "./.github/actions/setup" }))).toEqual(["./.github/actions/setup"]);
+    expect(stepsBeforeGatesNotAllowed(job(node({ "node-version": 22, "package-manager-cache": false, cache: "pnpm" })))).toHaveLength(1);
+    expect(stepsBeforeGatesNotAllowed(job(node({ "node-version": 22 })))).toHaveLength(1);
+    // A run step on the allowlist is refused once its name changes.
+    expect(stepsBeforeGatesNotAllowed(job({ name: "Refuse pull requests with bot co-author trailers", run: "echo ok" }))).toEqual([]);
+    expect(stepsBeforeGatesNotAllowed(job({ name: "Something else", run: "echo ok" }))).toEqual(["Something else"]);
+    // A job with no conductor step is not this rule's business.
+    expect(stepsBeforeGatesNotAllowed({ steps: [{ run: "pnpm install" }] })).toBeNull();
+  });
 });
 
 // The script half: argument handling, the real spawn of an npm-shaped

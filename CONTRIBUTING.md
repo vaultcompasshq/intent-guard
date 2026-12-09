@@ -39,9 +39,12 @@ Open a GitHub issue (once remote exists) or comment on the spec with:
 
 ## Pinning the guardrail gates
 
-On a push run the conductor action prefers the gates in `node_modules/.bin`
-over its own pinned installs, so the `@vaultcompass/*` gate devDependencies in
-`package.json` are what this repository's CI actually runs. Every pull request
+The `guardrails` job in `.github/workflows/ci.yml` installs nothing before
+the conductor action, so CI runs the gates the action installs at its own
+pins. The `@vaultcompass/*` gate devDependencies in `package.json` are what
+the local hook runs, and on a push run the action would prefer them in
+`node_modules/.bin` over its own installs if a dependency install ever ran
+first in that job, so keep them equal to the pins. Every pull request
 that moves a gate pin (the conductor action pin and its `intent-guard-version`
 input in `.github/workflows/ci.yml`, which carry the dep-guard and vault-guard
 defaults) moves the matching devDependency in the same change, conductor,
