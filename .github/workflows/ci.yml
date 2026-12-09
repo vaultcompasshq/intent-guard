@@ -101,19 +101,24 @@ jobs:
           # because an empty path set is what a passing gate looks like.
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: 10.28.0
-
+      # The action needs Node and npm from the caller; nothing else. No pnpm
+      # and no dependency cache: package-manager-cache is off so that a head
+      # whose package.json names npm as its package manager cannot turn a
+      # cache restore on here either.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           check-latest: true
-          cache: pnpm
+          package-manager-cache: false
 
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
+      # NOTHING FROM THE PULL REQUEST RUNS BEFORE THE ACTION IN THIS JOB. No
+      # pnpm install, build, test or repository script: an install runs the
+      # head's own root lifecycle scripts, which could write GITHUB_ENV,
+      # GITHUB_PATH or the runner temp directory before the gates start, and
+      # then the pull request picks the program that judges it. The action
+      # installs the gates itself, at its own pins, outside the workspace.
+      # The install and build belong to the build-test job above. Pinned by
+      # .github/workflows hardening in scripts/tests/release-kind.test.mjs.
       - name: Run the guardrail gates
         id: conductor
         uses: vaultcompasshq/conductor@f84527160ff9ae193dc8225893ce5fb4f1ff0e40 # v1.0.0
