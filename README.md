@@ -230,7 +230,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0        # required: the base branch has to be present
-      - uses: vaultcompasshq/intent-guard@v1.11.0
+      - uses: vaultcompasshq/intent-guard@d0804a11609178edd0ad8aa36891b739b04a8f39 # v1.11.0
 ```
 
 No `version` input, because the default is the scanner this action tag shipped
