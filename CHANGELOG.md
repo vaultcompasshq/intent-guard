@@ -12,6 +12,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - The CI `guardrails` job no longer sets up pnpm, restores a dependency cache or runs `pnpm install` before the conductor action, so no code from the pull request runs in that job before the gates (the 2026-12-09 audit's M2). The action installs the gates itself; dependencies are installed in the build-test job, which this job does not share a runner with. A workflow test now fails if a step that is not a checkout, a setup-node with no cache, or the co-author trailer check comes before the conductor action in any job.
 - The CI conductor action pin and the @vaultcompass/conductor devDependency move to 1.0.0, and the gate devDependencies move to dep-guard 0.22.1, vault-guard 1.15.0 and intent-guard 1.11.0, the versions conductor 1.0.0 installs by default.
 - The CI gate pin and the intent-guard devDependency move to intent-guard 1.11.0. The conductor, dep-guard and vault-guard pins are unchanged.
+- Documentation only, from the 2026-12-09 docs audit (no behaviour change). The README's workflow example pins the Action by full commit SHA with the tag as a comment, as conductor's README advises. SECURITY.md names 1.11.x as the supported minor. One link in an old CHANGELOG entry follows the renamed CONTRIBUTING.md heading.
 
 ## [1.11.0] - 2026-12-08
 
@@ -1956,7 +1957,7 @@ working once its hooks and imports point at the new names.
   from docs, changelog history entries, and dogfood tests; renamed validation
   notes to generic `downstream-app-*` filenames.
 - **CI guard:** `pnpm validate:portfolio-names` fails if blocked product names appear
-  in tracked files (see [CONTRIBUTING.md](./CONTRIBUTING.md#public-repo-hygiene-portfolio-names)).
+  in tracked files (see [CONTRIBUTING.md](./CONTRIBUTING.md#public-repo-hygiene)).
 - **Cursor rule:** `integrations/cursor/no-portfolio-names.mdc` for maintainers (copy to
   `.cursor/rules/`).
 
