@@ -1882,7 +1882,7 @@ working once its hooks and imports point at the new names.
 - **`pnpm dogfood:claude-hooks`** -- repeatable Claude Code lifecycle fixture
   (settings sample + SessionStart brief + Stop-check block/pass + shared Git
   gate). Validation note:
-  [docs/validation/claude-hook-dogfood-2026-07-21.md](./docs/validation/claude-hook-dogfood-2026-07-21.md).
+  `docs/validation/claude-hook-dogfood-2026-07-21.md` (since removed from the public tree).
 
 ### Fixed
 
@@ -1901,7 +1901,7 @@ working once its hooks and imports point at the new names.
 
 - **`pnpm dogfood:cursor-hooks`** -- repeatable Cursor integration fixture
   (project rule + `hook install` + out-of-scope block / in-scope commit).
-  Validation note: [docs/validation/cursor-hook-dogfood-2026-07-21.md](./docs/validation/cursor-hook-dogfood-2026-07-21.md).
+  Validation note: `docs/validation/cursor-hook-dogfood-2026-07-21.md` (since removed from the public tree).
 
 ### Fixed
 
@@ -2078,7 +2078,7 @@ breaking changes require a major version bump.
 
 ### Added
 
-- **v1 launch path.** [v1-launch-checklist.md](./docs/release/v1-launch-checklist.md),
+- **v1 launch path.** `docs/release/v1-launch-checklist.md` (since removed from the public tree),
   [stability-policy.md](./docs/release/stability-policy.md), and
   `scripts/dogfood-app.sh` for consuming app dogfood before `1.0.0`.
 - **npm package READMEs** for `@vaultcompass/conductor-{schema,core,skill,cli}` and
