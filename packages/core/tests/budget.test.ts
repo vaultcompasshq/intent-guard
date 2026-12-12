@@ -411,6 +411,19 @@ describe("allow_new_dependencies: the dependency file list", () => {
     expect(dependencyViolation(paths)?.matched).toEqual(paths);
   });
 
+  it("decides a long name that repeats the word quickly", () => {
+    // The whole-word rule was first written as a pattern that backtracks
+    // polynomially on a name like this one; a path comes from the change
+    // under review, so the rule is a split instead.
+    const repeated = (word: string): string => `${word}-${`-${word}-`.repeat(20000)}`;
+    const started = Date.now();
+    expect(dependencyViolation([`${repeated("requirements")}.py`])).toBeUndefined();
+    expect(dependencyViolation([`${repeated("constraints")}.py`])).toBeUndefined();
+    const long = `${repeated("requirements")}.txt`;
+    expect(dependencyViolation([long])?.matched).toEqual([long]);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   it("is a soft block that names every dependency file and nothing else", () => {
     const result = evaluateBudget(
       withBudget({ allowed_paths: ["**"], allow_new_dependencies: false }),

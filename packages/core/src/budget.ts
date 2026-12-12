@@ -101,20 +101,36 @@ const DEPENDENCY_FILE_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * A requirements file: a `.txt` or `.in` file whose stem contains
- * `requirements` as a whole word, that is with the start or end of the stem
- * or a `-`, `_` or `.` on each side: `requirements.txt`,
- * `requirements-dev.txt`, `dev-requirements.txt`, `test_requirements.in`.
- * `requirementsfoo.txt` and `notrequirements.txt` are not.
+ * True when `name` ends in one of `extensions` and the stem before it contains
+ * `word` as a whole word, that is with the start or end of the stem or a `-`,
+ * `_` or `.` on each side. Written as a split, not a regular expression: a
+ * path comes from the change under review, and the pattern for this backtracks
+ * polynomially on a long name that repeats the word.
  */
-const REQUIREMENTS_FILE_RE = /^(?:[^/]*[-_.])?requirements(?:[-_.][^/]*)?\.(?:txt|in)$/;
+function stemHasWord(name: string, word: string, extensions: readonly string[]): boolean {
+  const extension = extensions.find((candidate) => name.endsWith(candidate));
+  if (extension === undefined) return false;
+  return name.slice(0, -extension.length).split(/[-_.]/).includes(word);
+}
+
+/**
+ * A requirements file: a `.txt` or `.in` file whose stem contains
+ * `requirements` as a whole word: `requirements.txt`, `requirements-dev.txt`,
+ * `dev-requirements.txt`, `test_requirements.in`. `requirementsfoo.txt` and
+ * `notrequirements.txt` are not.
+ */
+function isRequirementsFile(name: string): boolean {
+  return stemHasWord(name, "requirements", [".txt", ".in"]);
+}
 
 /**
  * A pip constraints file: a `.txt` file whose stem contains `constraints` as a
  * whole word, by the same rule as requirements files (`constraints.txt`,
  * `dev-constraints.txt`, `constraints-py312.txt`).
  */
-const CONSTRAINTS_FILE_RE = /^(?:[^/]*[-_.])?constraints(?:[-_.][^/]*)?\.txt$/;
+function isConstraintsFile(name: string): boolean {
+  return stemHasWord(name, "constraints", [".txt"]);
+}
 
 /** A PEP 751 lockfile: `pylock.toml` or `pylock.<name>.toml`. */
 const PYLOCK_FILE_RE = /^pylock(?:\.[^/]+)?\.toml$/;
@@ -126,8 +142,8 @@ function isManifestPath(path: string): boolean {
   const segments = path.toLowerCase().split("/");
   const name = segments[segments.length - 1];
   if (DEPENDENCY_FILE_NAMES.has(name)) return true;
-  if (REQUIREMENTS_FILE_RE.test(name)) return true;
-  if (CONSTRAINTS_FILE_RE.test(name)) return true;
+  if (isRequirementsFile(name)) return true;
+  if (isConstraintsFile(name)) return true;
   if (PYLOCK_FILE_RE.test(name)) return true;
   if (name.length > ".gemspec".length && name.endsWith(".gemspec")) return true;
   // A `.txt` or `.in` file anywhere under a directory named `requirements`.
