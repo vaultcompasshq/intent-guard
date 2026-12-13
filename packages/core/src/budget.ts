@@ -44,7 +44,7 @@ export interface BudgetResult {
  * so `package.json.bak` is not a manifest and neither is anything under a
  * directory named `go.mod`.
  */
-const DEPENDENCY_FILE_NAMES: ReadonlySet<string> = new Set([
+export const DEPENDENCY_FILE_NAMES: ReadonlySet<string> = new Set([
   // Node
   "package.json",
   "package-lock.json",
@@ -132,11 +132,14 @@ function isConstraintsFile(name: string): boolean {
   return stemHasWord(name, "constraints", [".txt"]);
 }
 
-/** A PEP 751 lockfile: `pylock.toml` or `pylock.<name>.toml`. */
-const PYLOCK_FILE_RE = /^pylock(?:\.[^/]+)?\.toml$/;
+/**
+ * A PEP 751 lockfile: `pylock.toml` or `pylock.<name>.toml`, where the name
+ * has no dot, as the PyPA file name rule `^pylock\.([^.]+)\.toml$` states.
+ */
+const PYLOCK_FILE_RE = /^pylock(?:\.[^./]+)?\.toml$/;
 
 /** A `.txt` or `.in` file, checked against a `requirements` directory above it. */
-const REQUIREMENTS_DIR_FILE_RE = /^[^/]+\.(?:txt|in)$/;
+const REQUIREMENTS_DIR_FILE_RE = /\.(?:txt|in)$/;
 
 function isManifestPath(path: string): boolean {
   const segments = path.toLowerCase().split("/");
@@ -311,7 +314,7 @@ export function evaluateBudget(
         violation(
           "allow_new_dependencies",
           "soft_block",
-          `Edited dependency manifest(s) while allow_new_dependencies is false: ${matched.join(", ")}`,
+          `Edited dependency file(s) while allow_new_dependencies is false: ${matched.join(", ")}`,
           matched,
         ),
       );

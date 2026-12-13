@@ -26,7 +26,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   whose stem contains `requirements` as a whole word (`dev-requirements.txt`,
   `test-requirements.txt`, `test_requirements.in`); any `.txt` file whose
   stem contains `constraints` the same way (`constraints.txt`,
-  `dev-constraints.txt`); `pylock.toml` and `pylock.<name>.toml`; a `.txt`
+  `dev-constraints.txt`); `pylock.toml` and `pylock.<name>.toml` with no
+  dot in the name, as the PyPA file name rule states; a `.txt`
   or `.in` file at any depth under a `requirements/` directory
   (`requirements/prod/base.txt`), where 1.11.0 matched only a file directly
   inside it; `package.yaml` and `package.json5`; `.npmrc`, `.pnpmfile.cjs`
@@ -38,7 +39,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   true or leaving it out, as for any other dependency file. Nothing changes
   when the field is true or unset, the contract schema does not change, and
   the violation is the same `allow_new_dependencies` soft block naming the
-  files. Other ecosystems (.NET, Swift, Dart, Elixir, conda, vcpkg) and other
+  files, its message now saying "dependency file(s)" where it said
+  "dependency manifest(s)". Other ecosystems (.NET, Swift, Dart, Elixir, conda, vcpkg) and other
   package manager configuration (`pip.conf`, `uv.toml`, `bunfig.toml`, Yarn
   1's `.yarnrc`) are still not on the list, and
   [the reference](./docs/cli-reference.md#dependency-files) says so. Each

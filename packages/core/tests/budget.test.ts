@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { IntentContract } from "@vaultcompass/intent-guard-schema";
-import { evaluateBudget, matchesGlob } from "../src/budget.js";
+import { DEPENDENCY_FILE_NAMES as RUNTIME_DEPENDENCY_FILE_NAMES, evaluateBudget, matchesGlob } from "../src/budget.js";
 
 const base: IntentContract = {
   contract_id: "ic-20260728-b1c2d3",
@@ -301,6 +301,8 @@ const DEPENDENCY_FILE_VARIANTS: string[] = [
   "services/api/requirements/prod.txt",
   "requirements/prod/base.txt",
   "services/api/requirements/envs/ci/test.in",
+  "requirements/prod/.txt",
+  "requirements/.in",
   "mygem.gemspec",
   "gems/my-gem/my-gem.gemspec",
 ];
@@ -326,6 +328,8 @@ const NOT_DEPENDENCY_FILES: string[] = [
   "pylock.json",
   "pylock.toml.bak",
   "xpylock.toml",
+  "pylock.dev.backup.toml",
+  "pylock..toml",
   "pylocks.toml",
   "package.json.bak",
   "package.yml",
@@ -508,6 +512,18 @@ describe("allow_new_dependencies: the dependency file list", () => {
     ];
     expect(documented).toEqual(
       [...DEPENDENCY_FILE_NAMES.filter((n) => !coveredByPattern.includes(n)), ...patterns].sort(),
+    );
+  });
+
+  it("is the list the runtime checks", () => {
+    // The names this file tests, less those a runtime pattern covers, are
+    // exactly the runtime's closed list: a name added to one side only fails
+    // here, and through the test above, against the documented table.
+    const coveredByRuntimePattern = ["requirements.txt", "requirements.in", "constraints.txt", "pylock.toml"];
+    expect([...RUNTIME_DEPENDENCY_FILE_NAMES].sort()).toEqual(
+      DEPENDENCY_FILE_NAMES.filter((n) => !coveredByRuntimePattern.includes(n))
+        .map((n) => n.toLowerCase())
+        .sort(),
     );
   });
 });

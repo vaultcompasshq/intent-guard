@@ -804,10 +804,12 @@ How a path is compared:
   `constraints.txt`, `dev-constraints.txt`, `constraints-py312.txt`, but not
   `myconstraints.txt` or `constraints.in`.
 - `pylock.*.toml` is a PEP 751 lockfile with a name between `pylock.` and
-  `.toml` (`pylock.dev.toml`).
+  `.toml` that contains no dot, as the PyPA file name rule states
+  (`pylock.dev.toml`, but not `pylock.dev.backup.toml`).
 - `requirements/**/*.txt` is a `.txt` file anywhere under a directory named
   `requirements`, at any depth (`services/api/requirements/prod.txt`,
-  `requirements/prod/base.txt`). The `.in` form is the same.
+  `requirements/prod/base.txt`, `requirements/prod/.txt`). The `.in` form is
+  the same.
 - `*.gemspec` is any name ending in `.gemspec` with at least one character
   before it.
 
