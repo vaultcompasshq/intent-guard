@@ -10,6 +10,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 
 - The composite Action's setup-node step moves from v6.4.0 to v7.2.0 (pinned by SHA). Both run on node24 and the step still installs Node 22, so callers see no change in inputs, outputs or runner requirements.
+- The CI gate pin and the intent-guard devDependency move to intent-guard 1.12.0, and the README Action example pins the v1.12.0 commit, with the README and docs/INVARIANTS.md lines that name it. The conductor, dep-guard and vault-guard pins are unchanged.
 
 ## [1.12.0] - 2026-12-13
 
