@@ -24,9 +24,10 @@ function readText(path: string) {
   return readFileSync(join(ROOT, path), "utf8");
 }
 
-// On a push run conductor prefers the gates in node_modules/.bin over the
-// action's own installs, so the devDependency is what this repository's CI
-// actually runs. Through 1.10.0 it was 1.2.1 while ci.yml named 1.10.0.
+// The devDependency is what the local hook runs, and on a push run conductor
+// would prefer it in node_modules/.bin over the action's own install if the
+// guardrails job ever installed dependencies first. Through 1.10.0 it was
+// 1.2.1 while ci.yml named 1.10.0.
 describe("this repository's CI runs the intent-guard it pins", () => {
   it("pins the @vaultcompass/intent-guard devDependency to ci.yml's intent-guard-version", () => {
     const devDependency = readJson("package.json").devDependencies["@vaultcompass/intent-guard"];

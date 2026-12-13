@@ -51,7 +51,7 @@ export interface ChangeBudget {
   protected_paths?: string[];
   /** Maximum number of changed files. */
   max_files?: number;
-  /** When false, editing a manifest/lockfile is flagged as an unapproved dependency change. */
+  /** When false, editing a dependency manifest or lockfile is flagged as an unapproved dependency change. The files this covers are listed under 'Dependency files' in docs/cli-reference.md. */
   allow_new_dependencies?: boolean;
 }
 

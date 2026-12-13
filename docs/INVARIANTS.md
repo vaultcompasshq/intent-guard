@@ -23,12 +23,12 @@ red when one of the version-shape lines is replaced by a commented copy` and
 in that file has its own `goes red when this line is replaced by a commented
 copy` test.
 
-The default is `1.10.6` at `action.yml:41`.
+The default is `1.12.0` at `action.yml:41`.
 
 ## On a pull request, `version` may not pin older than this tag's scanner
 
 `IG_TAG_SCANNER_MAJOR`, `IG_TAG_SCANNER_MINOR` and `IG_TAG_SCANNER_PATCH`
-are `1`, `10` and `6` at `action.yml:257` through `action.yml:259`.
+are `1`, `12` and `0` at `action.yml:257` through `action.yml:259`.
 `IG_TAG_SCANNER` is assembled from those three at `action.yml:260`. The
 comparison that refuses an older pin is `action.yml:299` through
 `action.yml:308`, and the error that names both versions is
@@ -84,8 +84,8 @@ is written at `action.yml:596`.
 
 ## The action tag and the installed package can be different numbers
 
-They are not right now: `README.md:233` pins `vaultcompasshq/intent-guard@v1.10.6`,
-and `README.md:239` through `README.md:240` say that tag installs `@vaultcompass/intent-guard@1.10.6`,
+They are not right now: `README.md:233` pins `vaultcompasshq/intent-guard@v1.11.0`,
+and `README.md:239` through `README.md:240` say that tag installs `@vaultcompass/intent-guard@1.11.0`,
 because this release moved the action tag and the packages together. They
 diverged briefly at 1.5.3, an action-only tag documented under the
 CHANGELOG heading `[1.5.3] - 2026-09-20` that moved the workflow file without
@@ -93,7 +93,7 @@ publishing new packages; that same section still records that history,
 naming `IG_TAG_SCANNER` as 1.5.2 on the 1.5.3 tag. The installed
 version is the `version` input default at `action.yml:41`, the scanner
 constant at `action.yml:257` through `action.yml:260`, and the package
-version `1.10.6` in `package.json:4`, `packages/cli/package.json:3`,
+version `1.12.0` in `package.json:4`, `packages/cli/package.json:3`,
 `packages/core/package.json:3`, `packages/schema/package.json:3` and
 `packages/skill/package.json:3`. Whenever a future action-only tag moves
 `action.yml` without a package release, this section goes stale again the
@@ -136,7 +136,7 @@ non-ASCII characters literally, and blocks on a backslash` and `passes a staged
 backslash path to the gate through --staged` in
 `examples/validate-integrations.test.ts`.
 
-A newline in a name also has to match `**`. `packages/core/src/budget.ts:108`
+A newline in a name also has to match `**`. `packages/core/src/budget.ts:180`
 builds the glob regexp with the `s` flag, so `.` (from `**`) matches a newline.
 It is the only `RegExp` in `packages/*/src` built from a glob. Pinned by
 `matches ** and * across a path containing a newline` in
@@ -232,6 +232,57 @@ could-not-run when a control file is listed at the base but cannot be read` and
 `packages/core/tests/trust-base-refs.test.ts` by `throws when the ref's tree
 cannot be listed`, with `still returns null for a path the ref simply does not
 carry` guarding the absent case.
+
+## Under `--trust-base` the contract judged is the base's, and only the base's
+
+With `--trust-base <ref>`, `checkGate` takes the contract from
+`loadTrustedControls` (`packages/core/src/trust-base.ts`, called at
+`packages/core/src/gate.ts:176`), which reads it from the commit `<ref>` names
+and never from the head or the working tree. The contract carries the budget,
+so `allowed_paths`, `protected_paths` and every other budget field come from
+the base with it. The head's copy is read only to say what the pull request
+proposes (`trustBase.proposals`); it is never the contract a change is judged
+by, whether it is frozen or not, and whether the base has a contract or not.
+
+`--no-require-frozen` does not change which contract is judged. It turns off
+the refusal of a missing or unfrozen contract and the self-approval and
+contract-shape refusals; drift and the budget are scored against the base
+contract exactly as without it. So, with both flags:
+
+- an unfrozen base contract is scored, and a change outside its
+  `allowed_paths` blocks with exit 1;
+- a head that rewrites that contract to allow its own change is still judged
+  by the base's copy;
+- a contract that exists only on the head is not judged at all: the run exits
+  0 with a `skipReason`, as in the section on a gate with no contract;
+- a base contract that is empty or that the schema refuses blocks with exit 1
+  and a reason beginning `Intent contract is invalid`
+  (`packages/core/src/gate.ts:251` through `:261`), with the frozen
+  requirement on or off. It is exit 1 (blocked), not exit 2: an invalid base
+  config is the could-not-run case, an invalid base contract is not. The
+  head's valid copy is not used in its place.
+
+Pinned in `packages/skill/tests/trust-base.test.ts`, group `intent-guard
+check --trust-base with --no-require-frozen`: `passes a change inside the
+unfrozen base contract's allowed paths`, `blocks a change outside the
+unfrozen base contract's allowed paths, naming the file`, `judges by the base
+draft when the head widens the draft to allow its own change`, `does not
+judge a head-only unfrozen contract when the base has none, and says it
+skipped`, `fails closed on an empty base contract, never falling back to the
+head's valid one` and `fails closed on a schema-invalid base contract, never
+falling back to the head's valid one`; the last two again with the frozen
+requirement on, by `fails closed on an empty base contract with the frozen
+requirement on as well` and `fails closed on a schema-invalid base contract
+with the frozen requirement on as well`. `passes the same widened head
+without --trust-base, which is the hole the flag closes` is the control: the
+same repository passes when the head's contract is the one read. With the
+frozen requirement on, the same property is pinned by `reports a widened
+contract as a proposal and judges against the base scope` and `reports no
+contract when the base has none, and treats the head's as a proposal` in the
+group `intent-guard check --trust-base`.
+
+Each of the new tests is built so that a gate reading the head's contract
+would return the other exit code. No mutation run was made against them.
 
 ## The Stop hook judges untracked and session-committed work, and fails closed
 
@@ -410,7 +461,18 @@ could-not-run.
 their name and does not mistake `x` NEWLINE `package.json` for one. Pinned by
 `still sees a manifest inside a directory whose name contains a newline` and
 `does not treat a file named like a manifest with a newline prefix as one` in
-`packages/core/tests/budget.test.ts`.
+`packages/core/tests/budget.test.ts`. Which files the rule counts as a
+manifest or lockfile is the closed list `DEPENDENCY_FILE_NAMES` plus the
+requirements, constraints, pylock and gemspec patterns in `isManifestPath`
+(`packages/core/src/budget.ts`), compared with the whole last path segment
+and ignoring case; the "Dependency files" section of `docs/cli-reference.md`
+states the same list. Pinned in `packages/core/tests/budget.test.ts`, group
+`allow_new_dependencies: the dependency file list`: one `flags <name> at the
+repository root` and one `flags <name> at any depth` test per name, `flags
+the variant <path>` and `does not flag the near miss <path>` per pattern
+case, `matches the name whatever its case`, and `is the list
+docs/cli-reference.md states`, which fails when the documented table and the
+tested list differ.
 
 These hooks are a tripwire, not a boundary: the baseline file is writable by the
 agent, and re-pointing it at a newer ancestor commit is not detectable. CI with
@@ -525,7 +587,7 @@ subdirectory, and the paths that must NOT count are pinned in
 ## A trailing `/**` covers the bare directory path
 
 `matchesGlob` compiles a trailing `/**` after a directory as that directory
-OR anything under it (`packages/core/src/budget.ts:82`), because git lists a
+OR anything under it (`packages/core/src/budget.ts:154`), because git lists a
 submodule pointer as the bare path. The slash stays mandatory before anything
 further. Pinned in `packages/core/tests/budget.test.ts` by `matches the bare
 root of a trailing /** (a submodule gitlink path)` and `does not stretch a
@@ -1486,7 +1548,7 @@ agent-written file are single linear passes in
 (`packages/core/src/linear-text.ts:34`) for the segment trim in
 `slashJoinedFragments` (`packages/core/src/tokenize.ts:315`), the token
 trim (`packages/core/src/path-suggestions.ts:52`), the trailing-slash trim
-(`packages/core/src/budget.ts:67`) and the item trim
+(`packages/core/src/budget.ts:139`) and the item trim
 (`packages/core/src/extract.ts:202`); `slashFragmentMatches`
 (`packages/core/src/linear-text.ts:71`) for the path-fragment scan
 (`packages/core/src/tokenize.ts:310`); `stripTrailingParenthetical` and

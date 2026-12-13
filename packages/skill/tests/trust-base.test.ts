@@ -1155,6 +1155,209 @@ describe("intent-guard check --trust-base", { timeout: 60_000 }, () => {
 });
 
 /**
+ * An UNFROZEN draft on the base branch: no approval block, so the gate does not
+ * count it as frozen. Its only lever is the budget, so the verdict below is
+ * decided by which tree the budget was read from and by nothing else.
+ */
+const DRAFT_BASE_CONTRACT = `contract_id: ic-20261208-draft1
+version: 1.0.0
+original_ask: Add a retry helper to the source tree.
+in_scope:
+  - Add a retry helper under src
+out_of_scope: []
+constraints: []
+acceptance_criteria:
+  - id: ac-1
+    description: The retry helper stops after the configured cap
+    testable: true
+frozen_at: "2026-12-08T00:00:00.000Z"
+frozen_by: agent
+pivot_log: []
+budget:
+  allowed_paths:
+    - "src/**"
+`;
+
+/** The same draft, widened by the pull request to allow its own change. */
+const DRAFT_WIDENED_CONTRACT = DRAFT_BASE_CONTRACT.replace('"src/**"', '"**"');
+
+/** A base contract the schema refuses: original_ask is missing. */
+const SCHEMA_INVALID_CONTRACT = DRAFT_BASE_CONTRACT.replace(
+  "original_ask: Add a retry helper to the source tree.\n",
+  "",
+);
+
+const INSIDE_FILE = "src/retry.ts";
+const OUTSIDE_FILE = "docs/notes.md";
+
+const PAIR = ["--base", "main", "--trust-base", "main", "--no-require-frozen", "--json"];
+
+const PAIR_REQUIRE_FROZEN = PAIR.filter((flag) => flag !== "--no-require-frozen");
+
+/**
+ * The base contract is unreadable as a contract; the head repairs it and
+ * allows everything. The head's copy is a proposal, so the run must block on
+ * the base's, with exit 1 (blocked) and not exit 2 (could not run).
+ */
+async function expectInvalidBaseContractBlocks(
+  baseContract: string,
+  flags: string[],
+): Promise<void> {
+  const dir = repo({
+    base: { [CONTRACT]: baseContract },
+    head: { [CONTRACT]: DRAFT_WIDENED_CONTRACT, [INSIDE_FILE]: "export const retry = 1;\n" },
+  });
+
+  const res = await run("check-cli.js", ["--project", dir, ...flags]);
+
+  expect(res.code).toBe(1);
+  const out = JSON.parse(res.stdout);
+  expect(out.status).toBe("blocked");
+  expect(out.reasons[0].startsWith("Intent contract is invalid")).toBe(true);
+  expect(out.skipReason).toBeUndefined();
+  expect(out.contractFrozen).toBe(false);
+  expect(out.budget).toBeUndefined();
+  expect(out.trustBase.baseContractFound).toBe(true);
+}
+
+interface BudgetViolationOut {
+  rule: string;
+  matched: string[];
+  message: string;
+}
+
+/**
+ * The flag pair a caller uses to judge a pull request against a draft brief:
+ * --trust-base with --no-require-frozen. The second flag turns off the
+ * refusal of a missing or unfrozen contract. It must not change WHICH contract
+ * is judged: the base's, and only the base's. Each test here is built so that
+ * a gate that fell back to the head's contract would give the other exit code.
+ */
+describe("intent-guard check --trust-base with --no-require-frozen", { timeout: 60_000 }, () => {
+  it("passes a change inside the unfrozen base contract's allowed paths", async () => {
+    const dir = repo({
+      base: { [CONTRACT]: DRAFT_BASE_CONTRACT },
+      head: { [INSIDE_FILE]: "export const retry = 1;\n" },
+    });
+
+    const res = await run("check-cli.js", ["--project", dir, ...PAIR]);
+
+    expect(res.code).toBe(0);
+    const out = JSON.parse(res.stdout);
+    expect(out.status).toBe("ok");
+    expect(out.reasons).toEqual([]);
+    // Judged, not skipped: the draft was found, scored, and is not frozen.
+    expect(out.skipReason).toBeUndefined();
+    expect(out.contractFound).toBe(true);
+    expect(out.contractFrozen).toBe(false);
+    expect(out.budget.action).toBe("ok");
+    expect(out.budget.violations).toEqual([]);
+    expect(out.trustBase.ref).toBe("main");
+    expect(out.trustBase.baseContractFound).toBe(true);
+    expect(out.trustBase.proposals).toEqual([]);
+  });
+
+  it("blocks a change outside the unfrozen base contract's allowed paths, naming the file", async () => {
+    const dir = repo({
+      base: { [CONTRACT]: DRAFT_BASE_CONTRACT },
+      head: { [INSIDE_FILE]: "export const retry = 1;\n", [OUTSIDE_FILE]: "notes\n" },
+    });
+
+    const res = await run("check-cli.js", ["--project", dir, ...PAIR]);
+
+    expect(res.code).toBe(1);
+    const out = JSON.parse(res.stdout);
+    expect(out.status).toBe("blocked");
+    expect(out.contractFrozen).toBe(false);
+    const violation = out.budget.violations.find(
+      (v: BudgetViolationOut) => v.rule === "allowed_paths",
+    );
+    expect(violation.matched).toEqual([OUTSIDE_FILE]);
+    expect(out.reasons).toContain(
+      `Budget soft_block: Changed path(s) outside allowed_paths: ${OUTSIDE_FILE}`,
+    );
+    expect(out.reasons.join(" ")).not.toContain("not frozen");
+  });
+
+  it("judges by the base draft when the head widens the draft to allow its own change", async () => {
+    const dir = repo({
+      base: { [CONTRACT]: DRAFT_BASE_CONTRACT },
+      head: { [CONTRACT]: DRAFT_WIDENED_CONTRACT, [OUTSIDE_FILE]: "notes\n" },
+    });
+
+    const res = await run("check-cli.js", ["--project", dir, ...PAIR]);
+
+    // The head's own contract allows "**", so a gate that read it would pass.
+    expect(res.code).toBe(1);
+    const out = JSON.parse(res.stdout);
+    expect(out.status).toBe("blocked");
+    const violation = out.budget.violations.find(
+      (v: BudgetViolationOut) => v.rule === "allowed_paths",
+    );
+    expect(violation.matched).toEqual([CONTRACT, OUTSIDE_FILE]);
+    expect(out.trustBase.contractChanged).toBe(true);
+    expect(out.trustBase.proposals).toContain("contract changed in this pull request");
+  });
+
+  it("passes the same widened head without --trust-base, which is the hole the flag closes", async () => {
+    const dir = repo({
+      base: { [CONTRACT]: DRAFT_BASE_CONTRACT },
+      head: { [CONTRACT]: DRAFT_WIDENED_CONTRACT, [OUTSIDE_FILE]: "notes\n" },
+    });
+
+    const res = await run("check-cli.js", [
+      "--project", dir,
+      "--base", "main",
+      "--no-require-frozen",
+      "--json",
+    ]);
+
+    expect(res.code).toBe(0);
+    expect(JSON.parse(res.stdout).budget.violations).toEqual([]);
+  });
+
+  it("does not judge a head-only unfrozen contract when the base has none, and says it skipped", async () => {
+    const dir = repo({
+      base: {},
+      // The head's own draft allows only src/**, and the change is outside it:
+      // a gate that judged the head's contract would block here.
+      head: { [CONTRACT]: DRAFT_BASE_CONTRACT, [OUTSIDE_FILE]: "notes\n" },
+    });
+
+    const res = await run("check-cli.js", ["--project", dir, ...PAIR]);
+
+    expect(res.code).toBe(0);
+    const out = JSON.parse(res.stdout);
+    expect(out.status).toBe("ok");
+    expect(typeof out.skipReason).toBe("string");
+    expect(out.skipReason.length).toBeGreaterThan(0);
+    expect(out.contractFound).toBe(false);
+    expect(out.contractFrozen).toBe(false);
+    expect(out.reasons).toEqual([]);
+    expect(out.budget).toBeUndefined();
+    expect(out.drift).toBeUndefined();
+    expect(out.trustBase.baseContractFound).toBe(false);
+    expect(out.trustBase.proposals).toContain("contract changed in this pull request");
+  });
+
+  it("fails closed on an empty base contract, never falling back to the head's valid one", async () => {
+    await expectInvalidBaseContractBlocks("", PAIR);
+  });
+
+  it("fails closed on a schema-invalid base contract, never falling back to the head's valid one", async () => {
+    await expectInvalidBaseContractBlocks(SCHEMA_INVALID_CONTRACT, PAIR);
+  });
+
+  it("fails closed on an empty base contract with the frozen requirement on as well", async () => {
+    await expectInvalidBaseContractBlocks("", PAIR_REQUIRE_FROZEN);
+  });
+
+  it("fails closed on a schema-invalid base contract with the frozen requirement on as well", async () => {
+    await expectInvalidBaseContractBlocks(SCHEMA_INVALID_CONTRACT, PAIR_REQUIRE_FROZEN);
+  });
+});
+
+/**
  * A path in the tree that is spelled like "REF:./PATH" must not change what a
  * trusted read returns. Git reads "git show main:./x" as either a revision or
  * a file name, and when a file of that exact name exists it refuses with

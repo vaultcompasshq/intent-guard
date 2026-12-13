@@ -31,12 +31,129 @@ export interface BudgetResult {
   violations: BudgetViolation[];
 }
 
-/** Manifest/lockfile paths whose edit implies a dependency change. */
-const MANIFEST_RE =
-  /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|cargo\.toml|cargo\.lock|go\.mod|go\.sum|pyproject\.toml|requirements\.txt|poetry\.lock|gemfile|gemfile\.lock|composer\.json|composer\.lock|pom\.xml|build\.gradle|gradle\.lockfile)$/i;
+/**
+ * Dependency manifests and lockfiles: an edit to one of these is what
+ * `allow_new_dependencies: false` reports. The list is stated once for users,
+ * in the "Dependency files" section of docs/cli-reference.md, and a test in
+ * tests/budget.test.ts fails when that section and this list disagree, so a
+ * name added here is added there in the same change.
+ *
+ * Names are lowercase because the comparison is case-insensitive: a file a
+ * case-insensitive checkout would open as the manifest is treated as the
+ * manifest. Every name is compared with the whole last segment of the path,
+ * so `package.json.bak` is not a manifest and neither is anything under a
+ * directory named `go.mod`.
+ */
+export const DEPENDENCY_FILE_NAMES: ReadonlySet<string> = new Set([
+  // Node
+  "package.json",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "bun.lock",
+  "bun.lockb",
+  // pnpm's alternative manifest names, read in place of package.json
+  "package.yaml",
+  "package.json5",
+  // Package manager files that add, change or redirect what gets installed:
+  // a registry or override (.npmrc), a readPackage hook (.pnpmfile.cjs),
+  // packageExtensions or a registry (.yarnrc.yml)
+  ".npmrc",
+  ".pnpmfile.cjs",
+  ".yarnrc.yml",
+  // Deno
+  "deno.json",
+  "deno.jsonc",
+  "deno.lock",
+  // Python (requirements, constraints and pylock files are the patterns below)
+  "pyproject.toml",
+  "poetry.lock",
+  "uv.lock",
+  "pdm.lock",
+  "pipfile",
+  "pipfile.lock",
+  "setup.py",
+  "setup.cfg",
+  // Java and Kotlin (Maven, Gradle)
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "settings.gradle",
+  "settings.gradle.kts",
+  "gradle.lockfile",
+  "libs.versions.toml",
+  // Go
+  "go.mod",
+  "go.sum",
+  "go.work",
+  "go.work.sum",
+  // Rust
+  "cargo.toml",
+  "cargo.lock",
+  // Ruby (gemspecs are the suffix below)
+  "gemfile",
+  "gemfile.lock",
+  // PHP
+  "composer.json",
+  "composer.lock",
+]);
+
+/**
+ * True when `name` ends in one of `extensions` and the stem before it contains
+ * `word` as a whole word, that is with the start or end of the stem or a `-`,
+ * `_` or `.` on each side. Written as a split, not a regular expression: a
+ * path comes from the change under review, and the pattern for this backtracks
+ * polynomially on a long name that repeats the word.
+ */
+function stemHasWord(name: string, word: string, extensions: readonly string[]): boolean {
+  const extension = extensions.find((candidate) => name.endsWith(candidate));
+  if (extension === undefined) return false;
+  return name.slice(0, -extension.length).split(/[-_.]/).includes(word);
+}
+
+/**
+ * A requirements file: a `.txt` or `.in` file whose stem contains
+ * `requirements` as a whole word: `requirements.txt`, `requirements-dev.txt`,
+ * `dev-requirements.txt`, `test_requirements.in`. `requirementsfoo.txt` and
+ * `notrequirements.txt` are not.
+ */
+function isRequirementsFile(name: string): boolean {
+  return stemHasWord(name, "requirements", [".txt", ".in"]);
+}
+
+/**
+ * A pip constraints file: a `.txt` file whose stem contains `constraints` as a
+ * whole word, by the same rule as requirements files (`constraints.txt`,
+ * `dev-constraints.txt`, `constraints-py312.txt`).
+ */
+function isConstraintsFile(name: string): boolean {
+  return stemHasWord(name, "constraints", [".txt"]);
+}
+
+/**
+ * A PEP 751 lockfile: `pylock.toml` or `pylock.<name>.toml`, where the name
+ * has no dot, as the PyPA file name rule `^pylock\.([^.]+)\.toml$` states.
+ */
+const PYLOCK_FILE_RE = /^pylock(?:\.[^./]+)?\.toml$/;
+
+/** A `.txt` or `.in` file, checked against a `requirements` directory above it. */
+const REQUIREMENTS_DIR_FILE_RE = /\.(?:txt|in)$/;
 
 function isManifestPath(path: string): boolean {
-  return MANIFEST_RE.test(path.toLowerCase());
+  const segments = path.toLowerCase().split("/");
+  const name = segments[segments.length - 1];
+  if (DEPENDENCY_FILE_NAMES.has(name)) return true;
+  if (isRequirementsFile(name)) return true;
+  if (isConstraintsFile(name)) return true;
+  if (PYLOCK_FILE_RE.test(name)) return true;
+  if (name.length > ".gemspec".length && name.endsWith(".gemspec")) return true;
+  // A `.txt` or `.in` file anywhere under a directory named `requirements`.
+  return (
+    REQUIREMENTS_DIR_FILE_RE.test(name) &&
+    segments.slice(0, -1).includes("requirements")
+  );
 }
 
 function escapeRegExp(segment: string): string {
@@ -197,7 +314,7 @@ export function evaluateBudget(
         violation(
           "allow_new_dependencies",
           "soft_block",
-          `Edited dependency manifest(s) while allow_new_dependencies is false: ${matched.join(", ")}`,
+          `Edited dependency file(s) while allow_new_dependencies is false: ${matched.join(", ")}`,
           matched,
         ),
       );

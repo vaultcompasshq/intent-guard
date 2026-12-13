@@ -9,6 +9,140 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- The composite Action's setup-node step moves from v6.4.0 to v7.2.0 (pinned by SHA). Both run on node24 and the step still installs Node 22, so callers see no change in inputs, outputs or runner requirements.
+
+## [1.12.0] - 2026-12-13
+
+This is a minor release (1.12.0) under docs/release/stability-policy.md,
+not a patch, because it can newly block a change that passed before:
+`allow_new_dependencies: false` "reports more dependency files, so it can
+newly block you". A contract with that field set to false that passed a
+change to one of the files 1.11.0 missed (the list is in the Fixed entry
+below) now soft-blocks it (exit 1). Every name matched before still
+matches, nothing that blocked stops blocking, and the contract schema does
+not change. The rest of the release is CI hardening, documentation, and CI
+pin moves.
+
+### Changed
+
+- SECURITY.md names 1.12.x as the supported minor.
+
+- The CI conductor action pin and the @vaultcompass/conductor devDependency move to 1.2.0. The gate devDependencies stay at dep-guard 0.22.1, vault-guard 1.15.0 and intent-guard 1.11.0, the versions conductor 1.2.0 installs by default.
+- The CI `guardrails` job no longer sets up pnpm, restores a dependency cache or runs `pnpm install` before the conductor action, so no code from the pull request runs in that job before the gates (the 2026-12-09 audit's M2). The action installs the gates itself; dependencies are installed in the build-test job, which this job does not share a runner with. A workflow test now fails if a step that is not a checkout, a setup-node with no cache, or the co-author trailer check comes before the conductor action in any job.
+- The CI conductor action pin and the @vaultcompass/conductor devDependency move to 1.0.0, and the gate devDependencies move to dep-guard 0.22.1, vault-guard 1.15.0 and intent-guard 1.11.0, the versions conductor 1.0.0 installs by default.
+- The CI gate pin and the intent-guard devDependency move to intent-guard 1.11.0. The conductor, dep-guard and vault-guard pins are unchanged.
+- Documentation only, from the 2026-12-09 docs audit (no behaviour change). The README's workflow example pins the Action by full commit SHA with the tag as a comment, as conductor's README advises. SECURITY.md names 1.11.x as the supported minor. One link in an old CHANGELOG entry follows the renamed CONTRIBUTING.md heading.
+
+### Fixed
+
+- **`allow_new_dependencies: false` reports more dependency files, so it can
+  newly block you (the 2026-12-09 audit's L1).** 1.11.0 still passed, with no
+  violation and no note, the split requirements files named the other way
+  round, pip constraints files, files further down a `requirements/`
+  directory, pnpm's alternative manifest names, the package manager files
+  that can add or redirect a dependency without touching a manifest, and
+  Deno's manifest and lockfile. It now also reports any `.txt` or `.in` file
+  whose stem contains `requirements` as a whole word (`dev-requirements.txt`,
+  `test-requirements.txt`, `test_requirements.in`); any `.txt` file whose
+  stem contains `constraints` the same way (`constraints.txt`,
+  `dev-constraints.txt`); `pylock.toml` and `pylock.<name>.toml` with no
+  dot in the name, as the PyPA file name rule states; a `.txt`
+  or `.in` file at any depth under a `requirements/` directory
+  (`requirements/prod/base.txt`), where 1.11.0 matched only a file directly
+  inside it; `package.yaml` and `package.json5`; `.npmrc`, `.pnpmfile.cjs`
+  and `.yarnrc.yml`; and `deno.json`, `deno.jsonc` and `deno.lock`. Every
+  name matched before still matches. A contract with
+  `allow_new_dependencies: false` that passed a change to one of these files
+  now soft-blocks it (exit 1); an edit to `.npmrc` that changes nothing about
+  dependencies is reported too. Approve the change by setting the field to
+  true or leaving it out, as for any other dependency file. Nothing changes
+  when the field is true or unset, the contract schema does not change, and
+  the violation is the same `allow_new_dependencies` soft block naming the
+  files, its message now saying "dependency file(s)" where it said
+  "dependency manifest(s)". Other ecosystems (.NET, Swift, Dart, Elixir, conda, vcpkg) and other
+  package manager configuration (`pip.conf`, `uv.toml`, `bunfig.toml`, Yarn
+  1's `.yarnrc`) are still not on the list, and
+  [the reference](./docs/cli-reference.md#dependency-files) says so. Each
+  name and pattern has a test, with near-miss names that must not match, and
+  the test that pins the documented table to the tested list covers the new
+  rows.
+
+## [1.11.0] - 2026-12-08
+
+This is a minor release (1.11.0) under docs/release/stability-policy.md,
+not a patch, because it can newly block a change that passed before:
+`allow_new_dependencies: false` now reports more dependency files. A
+contract with that field set to false that passed an edit to one of the
+manifests or lockfiles the rule missed (the list is in the first entry
+below) now soft-blocks it (exit 1). The 20 file names matched before still
+match, nothing that blocked stops blocking, and the contract schema does not
+change. The rest of the release is documentation, tests that pin existing
+behaviour, and CI pin moves.
+
+### Fixed
+
+- **`allow_new_dependencies: false` now reports the dependency files it
+  passed before, so it can newly block you.** The rule matched a closed set
+  of 20 file names, and an edit to any other manifest or lockfile of the same
+  ecosystems passed with no violation and no note, while the reference said
+  any manifest edit flags. It now also reports `npm-shrinkwrap.json` and
+  `pnpm-workspace.yaml`; `Pipfile`, `Pipfile.lock`, `uv.lock`, `pdm.lock`,
+  `setup.py`, `setup.cfg`, `requirements-dev.txt` and every other
+  `requirements*.txt` or `requirements*.in`, and a `.txt` or `.in` file
+  directly inside a `requirements/` directory; `build.gradle.kts`,
+  `settings.gradle`, `settings.gradle.kts` and `libs.versions.toml`;
+  `go.work` and `go.work.sum`; and `*.gemspec`. The 20 names matched before
+  still match. A contract with `allow_new_dependencies: false` that passed a
+  change to one of these files now soft-blocks it (exit 1); approve the
+  change by setting the field to true or leaving it out, as for any other
+  dependency file. The name is still compared with the whole last path
+  segment at any depth, ignoring case, so `package.json.bak` and a directory
+  named `go.mod` are not matched. No ecosystem was added: .NET, Deno, Swift
+  and others are not on the list, and the reference now says so. Each name
+  has a test, at the repository root and nested, with near-miss names that
+  must not match.
+
+### Documentation
+
+- **The files `allow_new_dependencies` watches are listed, in one place.**
+  `docs/cli-reference.md` has a "Dependency files" section with the exact
+  list and how a path is compared with it; the README, the budget table and
+  the contract schema's field description point to it. A test fails when the
+  documented table and the tested list differ.
+- **`hard_block_on_critical_constraints` is documented as what it is: a
+  setting that is accepted and currently changes nothing.** A drift score at
+  or above the `hard_block` threshold already hard-blocks whatever the
+  constraint's priority, and a critical constraint violation that scores
+  lower is not raised to a hard block, so `true` and `false` give the same
+  result. `docs/cli-reference.md`, the drift-guard `SKILL.md` (its
+  description and its score table) and
+  `examples/intent-guard.config.example.yaml` each said or implied that the
+  setting controls a hard block on critical constraints; they now say it does
+  nothing and link to
+  [issue 96](https://github.com/vaultcompasshq/intent-guard/issues/96),
+  where giving it an effect or removing it is still open. No behaviour
+  changed, and the key is still accepted, so existing config files load as
+  before.
+- `docs/INVARIANTS.md` gains a section for the pull-request property that
+  under `--trust-base` the contract judged is the base's and only the base's,
+  with and without `--no-require-frozen`, and names the list
+  `allow_new_dependencies` matches.
+
+### Tests
+
+- The verdict of `check --base <ref> --trust-base <ref> --no-require-frozen`
+  is pinned. No test asserted the exit code, or which contract was judged,
+  for that flag pair. Nine tests in `packages/skill/tests/trust-base.test.ts`
+  now do: an unfrozen base contract passes a change inside its
+  `allowed_paths` and blocks one outside, naming the file; a head that widens
+  that contract is still judged by the base's; a contract that exists only
+  on the head is not judged (exit 0 with a `skipReason`); and an empty or
+  schema-invalid base contract blocks with exit 1 and a reason beginning
+  `Intent contract is invalid`, with the frozen requirement on or off. No
+  behaviour changed.
+
+### Changed
+
 - The CI conductor action pin and the @vaultcompass/conductor devDependency move to 0.19.2, and the CI gate pin and the gate devDependencies move to dep-guard 0.21.0 and vault-guard 1.13.6, the versions conductor 0.19.2 installs by default.
 - The CI conductor action pin and the @vaultcompass/conductor devDependency move to 0.19.1, and the vault-guard devDependency moves to 1.13.5 where the repository carries one. conductor 0.19.1 installs vault-guard 1.13.5 by default.
 - The CI conductor action pin and the @vaultcompass/conductor devDependency move to 0.19.0, and the CI gate pin and the gate devDependencies move to dep-guard 0.20.1, vault-guard 1.13.4 and intent-guard 1.10.6, the versions conductor 0.19.0 expects.
@@ -1801,7 +1935,7 @@ working once its hooks and imports point at the new names.
 - **`pnpm dogfood:claude-hooks`** -- repeatable Claude Code lifecycle fixture
   (settings sample + SessionStart brief + Stop-check block/pass + shared Git
   gate). Validation note:
-  [docs/validation/claude-hook-dogfood-2026-07-21.md](./docs/validation/claude-hook-dogfood-2026-07-21.md).
+  `docs/validation/claude-hook-dogfood-2026-07-21.md` (since removed from the public tree).
 
 ### Fixed
 
@@ -1820,7 +1954,7 @@ working once its hooks and imports point at the new names.
 
 - **`pnpm dogfood:cursor-hooks`** -- repeatable Cursor integration fixture
   (project rule + `hook install` + out-of-scope block / in-scope commit).
-  Validation note: [docs/validation/cursor-hook-dogfood-2026-07-21.md](./docs/validation/cursor-hook-dogfood-2026-07-21.md).
+  Validation note: `docs/validation/cursor-hook-dogfood-2026-07-21.md` (since removed from the public tree).
 
 ### Fixed
 
@@ -1876,7 +2010,7 @@ working once its hooks and imports point at the new names.
   from docs, changelog history entries, and dogfood tests; renamed validation
   notes to generic `downstream-app-*` filenames.
 - **CI guard:** `pnpm validate:portfolio-names` fails if blocked product names appear
-  in tracked files (see [CONTRIBUTING.md](./CONTRIBUTING.md#public-repo-hygiene-portfolio-names)).
+  in tracked files (see [CONTRIBUTING.md](./CONTRIBUTING.md#public-repo-hygiene)).
 - **Cursor rule:** `integrations/cursor/no-portfolio-names.mdc` for maintainers (copy to
   `.cursor/rules/`).
 
@@ -1997,7 +2131,7 @@ breaking changes require a major version bump.
 
 ### Added
 
-- **v1 launch path.** [v1-launch-checklist.md](./docs/release/v1-launch-checklist.md),
+- **v1 launch path.** `docs/release/v1-launch-checklist.md` (since removed from the public tree),
   [stability-policy.md](./docs/release/stability-policy.md), and
   `scripts/dogfood-app.sh` for consuming app dogfood before `1.0.0`.
 - **npm package READMEs** for `@vaultcompass/conductor-{schema,core,skill,cli}` and

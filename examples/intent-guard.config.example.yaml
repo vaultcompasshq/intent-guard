@@ -11,6 +11,11 @@ drift:
     warn: 51
     soft_block: 71
     hard_block: 86
+  # Accepted (it must be true or false) and currently changes nothing: a score
+  # at or above the hard_block threshold already hard-blocks, whatever the
+  # constraint's priority, and a critical constraint violation that scores
+  # lower is not raised to a hard block. You can leave this line out. See
+  # https://github.com/vaultcompasshq/intent-guard/issues/96
   hard_block_on_critical_constraints: true
 
 coach:

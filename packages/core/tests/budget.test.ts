@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { IntentContract } from "@vaultcompass/intent-guard-schema";
-import { evaluateBudget, matchesGlob } from "../src/budget.js";
+import { DEPENDENCY_FILE_NAMES as RUNTIME_DEPENDENCY_FILE_NAMES, evaluateBudget, matchesGlob } from "../src/budget.js";
 
 const base: IntentContract = {
   contract_id: "ic-20260728-b1c2d3",
@@ -209,5 +211,319 @@ describe("evaluateBudget", () => {
     );
     expect(result.action).toBe("hard_block");
     expect(result.violations.length).toBe(2);
+  });
+});
+
+/**
+ * The dependency file list, one test per name. This is the list the
+ * "Dependency files" section of docs/cli-reference.md states; the last test in
+ * this block fails when a name here is missing from that section.
+ */
+const DEPENDENCY_FILE_NAMES: string[] = [
+  // Node
+  "package.json",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "bun.lock",
+  "bun.lockb",
+  "package.yaml",
+  "package.json5",
+  ".npmrc",
+  ".pnpmfile.cjs",
+  ".yarnrc.yml",
+  // Deno
+  "deno.json",
+  "deno.jsonc",
+  "deno.lock",
+  // Python
+  "pyproject.toml",
+  "poetry.lock",
+  "uv.lock",
+  "pdm.lock",
+  "Pipfile",
+  "Pipfile.lock",
+  "setup.py",
+  "setup.cfg",
+  "requirements.txt",
+  "requirements.in",
+  "constraints.txt",
+  "pylock.toml",
+  // Java and Kotlin
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "settings.gradle",
+  "settings.gradle.kts",
+  "gradle.lockfile",
+  "libs.versions.toml",
+  // Go
+  "go.mod",
+  "go.sum",
+  "go.work",
+  "go.work.sum",
+  // Rust
+  "Cargo.toml",
+  "Cargo.lock",
+  // Ruby
+  "Gemfile",
+  "Gemfile.lock",
+  // PHP
+  "composer.json",
+  "composer.lock",
+];
+
+/**
+ * Paths the patterns (requirements, constraints and pylock files, files under
+ * a requirements directory, gemspecs) must flag.
+ */
+const DEPENDENCY_FILE_VARIANTS: string[] = [
+  "requirements-dev.txt",
+  "requirements_test.txt",
+  "requirements.prod.txt",
+  "requirements-dev.in",
+  "dev-requirements.txt",
+  "test-requirements.txt",
+  "test_requirements.in",
+  "my-requirements.txt",
+  "ci.requirements.lint.txt",
+  "services/api/dev-requirements.txt",
+  "dev-constraints.txt",
+  "constraints-py312.txt",
+  "constraints_test.txt",
+  "services/api/constraints.txt",
+  "pylock.dev.toml",
+  "services/api/pylock.prod.toml",
+  "requirements/base.txt",
+  "requirements/dev.in",
+  "services/api/requirements/prod.txt",
+  "requirements/prod/base.txt",
+  "services/api/requirements/envs/ci/test.in",
+  "requirements/prod/.txt",
+  "requirements/.in",
+  "mygem.gemspec",
+  "gems/my-gem/my-gem.gemspec",
+];
+
+/** Near misses: none of these is a dependency file. */
+const NOT_DEPENDENCY_FILES: string[] = [
+  "requirements.md",
+  "docs/requirements.md",
+  "requirements",
+  "requirementsfoo.txt",
+  "requirementsfoo.in",
+  "notrequirements.txt",
+  "requirements-dev.md",
+  "requirements/README.md",
+  "requirements/prod/README.md",
+  "notrequirements/base.txt",
+  "requirements.txt/main.py",
+  "constraints.md",
+  "constraints.in",
+  "constraintsfoo.txt",
+  "myconstraints.txt",
+  "docs/constraints.yaml",
+  "pylock.json",
+  "pylock.toml.bak",
+  "xpylock.toml",
+  "pylock.dev.backup.toml",
+  "pylock..toml",
+  "pylocks.toml",
+  "package.json.bak",
+  "package.yml",
+  "package.yaml.bak",
+  "my-package.yaml",
+  "package.json5.bak",
+  "npmrc",
+  ".npmrc.bak",
+  ".npmrc/x",
+  "pnpmfile.cjs",
+  ".pnpmfile.cjs.bak",
+  ".yarnrc.yml.bak",
+  "yarnrc.yml",
+  "deno.json.bak",
+  "deno.lock.md",
+  "my-deno.json",
+  "xpackage.json",
+  "my-package.json",
+  "package.jsonc",
+  "go.mod/main.go",
+  "package.json/index.ts",
+  "Cargo.toml/x.rs",
+  "go.modx",
+  "go.summary",
+  "Pipfile.bak",
+  "Pipfile.lock.orig",
+  "Pipfiles",
+  "build.gradle.kts.old",
+  "build.gradle.txt",
+  "uv.lock.md",
+  "setup.pyc",
+  "setup.py.txt",
+  "src/setup.ts",
+  "versions.toml",
+  "gemspec",
+  ".gemspec",
+  "docs/gemspec.md",
+  "Gemfile.md",
+  "pom.xml.bak",
+  "composer.jsonl",
+];
+
+function dependencyViolation(paths: string[]) {
+  return evaluateBudget(withBudget({ allow_new_dependencies: false }), paths).violations.find(
+    (x) => x.rule === "allow_new_dependencies",
+  );
+}
+
+describe("allow_new_dependencies: the dependency file list", () => {
+  it.each(DEPENDENCY_FILE_NAMES)("flags %s at the repository root", (name) => {
+    expect(dependencyViolation([name])?.matched).toEqual([name]);
+  });
+
+  it.each(DEPENDENCY_FILE_NAMES)("flags %s at any depth", (name) => {
+    const nested = `services/api/${name}`;
+    expect(dependencyViolation(["src/a.ts", nested])?.matched).toEqual([nested]);
+  });
+
+  it.each(DEPENDENCY_FILE_VARIANTS)("flags the variant %s", (path) => {
+    expect(dependencyViolation([path])?.matched).toEqual([path]);
+  });
+
+  it.each(NOT_DEPENDENCY_FILES)("does not flag the near miss %s", (path) => {
+    expect(dependencyViolation([path])).toBeUndefined();
+  });
+
+  it("matches the name whatever its case", () => {
+    const paths = [
+      "PACKAGE.JSON",
+      "pipfile",
+      "cargo.toml",
+      "GEMFILE",
+      "Requirements-Dev.TXT",
+      "X.GemSpec",
+      "Dev-Requirements.TXT",
+      "Constraints.TXT",
+      "PyLock.Dev.TOML",
+      "Requirements/Prod/Base.TXT",
+      ".NPMRC",
+      "Package.YAML",
+      "Deno.JSONC",
+    ];
+    expect(dependencyViolation(paths)?.matched).toEqual(paths);
+  });
+
+  it("decides a long name that repeats the word quickly", () => {
+    // The whole-word rule was first written as a pattern that backtracks
+    // polynomially on a name like this one; a path comes from the change
+    // under review, so the rule is a split instead.
+    const repeated = (word: string): string => `${word}-${`-${word}-`.repeat(20000)}`;
+    const started = Date.now();
+    expect(dependencyViolation([`${repeated("requirements")}.py`])).toBeUndefined();
+    expect(dependencyViolation([`${repeated("constraints")}.py`])).toBeUndefined();
+    const long = `${repeated("requirements")}.txt`;
+    expect(dependencyViolation([long])?.matched).toEqual([long]);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it("is a soft block that names every dependency file and nothing else", () => {
+    const result = evaluateBudget(
+      withBudget({ allowed_paths: ["**"], allow_new_dependencies: false }),
+      ["Pipfile", "src/a.ts", "build.gradle.kts", "requirements-dev.txt"],
+    );
+    expect(result.action).toBe("soft_block");
+    expect(result.violations).toHaveLength(1);
+    expect(result.violations[0].matched).toEqual([
+      "Pipfile",
+      "build.gradle.kts",
+      "requirements-dev.txt",
+    ]);
+  });
+
+  it("soft-blocks the files the 2026-12-09 audit found passing, and only them", () => {
+    const added = [
+      "dev-requirements.txt",
+      "test-requirements.txt",
+      "constraints.txt",
+      "requirements/prod/base.txt",
+      "package.yaml",
+      "package.json5",
+      ".pnpmfile.cjs",
+      ".yarnrc.yml",
+      ".npmrc",
+      "deno.json",
+      "deno.lock",
+    ];
+    const result = evaluateBudget(
+      withBudget({ allowed_paths: ["**"], allow_new_dependencies: false }),
+      ["src/a.ts", ...added],
+    );
+    expect(result.action).toBe("soft_block");
+    expect(result.violations).toHaveLength(1);
+    expect(result.violations[0].matched).toEqual(added);
+  });
+
+  it("leaves the added files alone when allow_new_dependencies is true or unset", () => {
+    const paths = [
+      "dev-requirements.txt",
+      "constraints.txt",
+      "pylock.toml",
+      "requirements/prod/base.txt",
+      "package.yaml",
+      ".npmrc",
+      ".pnpmfile.cjs",
+      ".yarnrc.yml",
+      "deno.jsonc",
+    ];
+    for (const budget of [{ allowed_paths: ["**"], allow_new_dependencies: true }, { allowed_paths: ["**"] }]) {
+      const result = evaluateBudget(withBudget(budget), paths);
+      expect(result.action).toBe("ok");
+      expect(result.violations).toEqual([]);
+    }
+  });
+
+  it("is the list docs/cli-reference.md states", () => {
+    const doc = readFileSync(
+      join(import.meta.dirname, "..", "..", "..", "docs", "cli-reference.md"),
+      "utf8",
+    );
+    const start = doc.indexOf("#### Dependency files");
+    expect(start).toBeGreaterThan(-1);
+    const end = doc.indexOf("\n#", start + 1);
+    const section = doc.slice(start, end === -1 ? undefined : end);
+    // Every backticked name in the section's table is one this file tests,
+    // and every name this file tests is in the table: neither side can grow
+    // without the other.
+    const documented = [...section.matchAll(/^\| [^|]+ \| (.+) \|$/gm)]
+      .flatMap((row) => [...row[1].matchAll(/`([^`]+)`/g)].map((m) => m[1]))
+      .sort();
+    // The documented patterns stand in for the tested names they cover.
+    const coveredByPattern = ["requirements.txt", "requirements.in", "constraints.txt"];
+    const patterns = [
+      "*requirements*.txt",
+      "*requirements*.in",
+      "*constraints*.txt",
+      "pylock.*.toml",
+      "requirements/**/*.txt",
+      "requirements/**/*.in",
+      "*.gemspec",
+    ];
+    expect(documented).toEqual(
+      [...DEPENDENCY_FILE_NAMES.filter((n) => !coveredByPattern.includes(n)), ...patterns].sort(),
+    );
+  });
+
+  it("is the list the runtime checks", () => {
+    // The names this file tests, less those a runtime pattern covers, are
+    // exactly the runtime's closed list: a name added to one side only fails
+    // here, and through the test above, against the documented table.
+    const coveredByRuntimePattern = ["requirements.txt", "requirements.in", "constraints.txt", "pylock.toml"];
+    expect([...RUNTIME_DEPENDENCY_FILE_NAMES].sort()).toEqual(
+      DEPENDENCY_FILE_NAMES.filter((n) => !coveredByRuntimePattern.includes(n))
+        .map((n) => n.toLowerCase())
+        .sort(),
+    );
   });
 });

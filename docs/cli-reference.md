@@ -547,7 +547,7 @@ or fetch the base ref explicitly before running the gate:
     fetch-depth: 0
 - name: Install intent-guard
   working-directory: ${{ runner.temp }}
-  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.10.6
+  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.12.0
 - name: Check the pull request
   working-directory: ${{ runner.temp }}
   env:
@@ -756,7 +756,7 @@ budget:
   allowed_paths: ["src/payments/**"]   # work must stay inside these globs
   protected_paths: ["**/legacy/**"]    # never touch
   max_files: 5                         # cap on changed files
-  allow_new_dependencies: false        # flag manifest/lockfile edits
+  allow_new_dependencies: false        # flag dependency file edits
 ```
 
 | Rule | Condition | Severity |
@@ -764,7 +764,68 @@ budget:
 | `protected_paths` | any changed path matches | hard_block |
 | `allowed_paths` | a changed path matches none of the globs | soft_block |
 | `max_files` | changed-file count exceeds the cap | soft_block |
-| `allow_new_dependencies: false` | a manifest/lockfile is edited | soft_block |
+| `allow_new_dependencies: false` | a file on the [dependency file list](#dependency-files) is edited | soft_block |
+
+#### Dependency files
+
+This is the one list of the files `allow_new_dependencies: false` watches;
+every other mention of a manifest or lockfile in this reference, the README
+and the contract schema points here. An edit to any of them, at any depth in
+the repository, is a soft block that names the file. The list is
+`DEPENDENCY_FILE_NAMES` and `isManifestPath` in `packages/core/src/budget.ts`,
+and a test fails when this table and that list disagree.
+
+| Ecosystem | Files |
+|-----------|-------|
+| Node | `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `bun.lock`, `bun.lockb`, `package.yaml`, `package.json5`, `.npmrc`, `.pnpmfile.cjs`, `.yarnrc.yml` |
+| Deno | `deno.json`, `deno.jsonc`, `deno.lock` |
+| Python | `pyproject.toml`, `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile`, `Pipfile.lock`, `setup.py`, `setup.cfg`, `pylock.toml`, `pylock.*.toml`, `*requirements*.txt`, `*requirements*.in`, `*constraints*.txt`, `requirements/**/*.txt`, `requirements/**/*.in` |
+| Java and Kotlin | `pom.xml`, `build.gradle`, `build.gradle.kts`, `settings.gradle`, `settings.gradle.kts`, `gradle.lockfile`, `libs.versions.toml` |
+| Go | `go.mod`, `go.sum`, `go.work`, `go.work.sum` |
+| Rust | `Cargo.toml`, `Cargo.lock` |
+| Ruby | `Gemfile`, `Gemfile.lock`, `*.gemspec` |
+| PHP | `composer.json`, `composer.lock` |
+
+How a path is compared:
+
+- The whole last segment of the path has to be the name. `package.json.bak`,
+  `my-package.json` and `go.mod/main.go` (a directory named `go.mod`) are not
+  dependency files.
+- Case is ignored, unlike the budget globs: `PACKAGE.JSON` and `pipfile` are
+  flagged, because a case-insensitive checkout opens them as the manifest.
+- `*requirements*.txt` is a `.txt` name whose stem contains `requirements`
+  as a whole word: at the start of the stem or after a `-`, `_` or `.`, and
+  at the end of the stem or before one. `requirements.txt`,
+  `requirements-dev.txt`, `requirements_test.txt`, `dev-requirements.txt`
+  and `test-requirements.txt` match; `requirementsfoo.txt`,
+  `notrequirements.txt` and `requirements.md` do not. The `.in` form is the
+  same.
+- `*constraints*.txt` is the same rule for a pip constraints file:
+  `constraints.txt`, `dev-constraints.txt`, `constraints-py312.txt`, but not
+  `myconstraints.txt` or `constraints.in`.
+- `pylock.*.toml` is a PEP 751 lockfile with a name between `pylock.` and
+  `.toml` that contains no dot, as the PyPA file name rule states
+  (`pylock.dev.toml`, but not `pylock.dev.backup.toml`).
+- `requirements/**/*.txt` is a `.txt` file anywhere under a directory named
+  `requirements`, at any depth (`services/api/requirements/prod.txt`,
+  `requirements/prod/base.txt`, `requirements/prod/.txt`). The `.in` form is
+  the same.
+- `*.gemspec` is any name ending in `.gemspec` with at least one character
+  before it.
+
+`.npmrc`, `.pnpmfile.cjs` and `.yarnrc.yml` are configuration rather than
+manifests, and are on the list because an edit to one can change what gets
+installed without touching a manifest: a registry or an override in
+`.npmrc`, a `readPackage` hook in `.pnpmfile.cjs`, `packageExtensions` or a
+registry in `.yarnrc.yml`. An edit to one of them that changes nothing about
+dependencies is still reported.
+
+Nothing else is on the list. A file of another ecosystem (a `.csproj`, a
+`Package.swift`, a `pubspec.yaml`), another package manager configuration
+file (`pip.conf`, `uv.toml`, `bunfig.toml`, Yarn 1's `.yarnrc`), or a
+dependency file under a name not shown here is not reported by this rule;
+put it in `protected_paths`, or leave it out of `allowed_paths`, when it has
+to be watched.
 
 #### Glob syntax
 
@@ -845,7 +906,8 @@ budget block can enter or leave a contract: rejected at `import-spec` and
 Absent `budget` means no budget enforcement, so existing contracts are
 unaffected. The
 dependency rule is intentionally coarse: a path cannot tell an add from a bump,
-so any manifest edit flags. Budget violations appear in `intent-guard check`
+so any edit to a file on the [dependency file list](#dependency-files) flags,
+and an edit to a file that is not on it does not. Budget violations appear in `intent-guard check`
 reasons and in the `intent-guard report` "Change budget" section. An invalid
 `protected_paths` or `allowed_paths` entry on an already-frozen contract
 appears instead in `intent-guard check`'s `warnings` (and its plain-text
@@ -1090,8 +1152,16 @@ nothing was judged.
 
 These are bounds on what a value may be, not on what a project may decide. A
 team that only wants to block on maximum drift can still set every band to
-100, and a team that trusts its own critical constraints can still turn
-`hard_block_on_critical_constraints` off.
+100.
+
+`hard_block_on_critical_constraints` is accepted, and checked to be a boolean,
+so existing config files keep loading, but it currently changes nothing: `true`
+and `false` give the same score, the same action and the same exit code. A
+drift score at or above the `hard_block` threshold is a hard block whatever
+the priority of the constraint behind it, and a critical constraint violation
+that scores below that threshold is not raised to one. Whether the setting
+gets an effect or is removed is
+[issue 96](https://github.com/vaultcompasshq/intent-guard/issues/96).
 
 The path must also be a regular file: a symlinked `config.yaml`, like a
 symlinked contract or a symlinked `.intent-guard` directory, is refused rather

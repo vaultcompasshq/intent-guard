@@ -101,28 +101,33 @@ jobs:
           # because an empty path set is what a passing gate looks like.
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 10.28.0
-
+      # The action needs Node and npm from the caller; nothing else. No pnpm
+      # and no dependency cache: package-manager-cache is off so that a head
+      # whose package.json names npm as its package manager cannot turn a
+      # cache restore on here either.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           check-latest: true
-          cache: pnpm
+          package-manager-cache: false
 
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
+      # NOTHING FROM THE PULL REQUEST RUNS BEFORE THE ACTION IN THIS JOB. No
+      # pnpm install, build, test or repository script: an install runs the
+      # head's own root lifecycle scripts, which could write GITHUB_ENV,
+      # GITHUB_PATH or the runner temp directory before the gates start, and
+      # then the pull request picks the program that judges it. The action
+      # installs the gates itself, at its own pins, outside the workspace.
+      # The install and build belong to the build-test job above. Pinned by
+      # .github/workflows hardening in scripts/tests/release-kind.test.mjs.
       - name: Run the guardrail gates
         id: conductor
-        uses: vaultcompasshq/conductor@4dc12804fd6fdab797da63755fc3abfadfe8f885 # v0.19.2
+        uses: vaultcompasshq/conductor@abc649b0e034c15f10911eb7761ce082f5f611fe # v1.2.0
         with:
-          intent-guard-version: 1.10.6
+          intent-guard-version: 1.11.0
           output: conductor.sarif
 
       - name: Upload the SARIF log
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         # Always: the log is most worth having on the run that failed.
         if: always()
         # The sarif path is published BEFORE the gates run, so on the exit 2

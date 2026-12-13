@@ -30,7 +30,7 @@ The second is the change
 budget, an optional block on the contract that is evaluated from paths alone,
 offline and without a model: a path matching `protected_paths` is a hard
 block, and a path outside `allowed_paths`, a changed-file count over
-`max_files`, or an edit to a manifest or lockfile when
+`max_files`, or an edit to a [listed manifest or lockfile](docs/cli-reference.md#dependency-files) when
 `allow_new_dependencies` is false are soft blocks. A missing or unapproved
 contract fails too, because a gate with nothing to check against is not a
 gate that passed. A budget block does not appear on a contract by itself:
@@ -147,7 +147,7 @@ step; [action.yml](./action.yml) is the full version.
 # program judges it. Never npx or pnpm dlx from inside the checkout.
 - name: Install intent-guard
   working-directory: ${{ runner.temp }}
-  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.10.6
+  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.12.0
 # The base branch name goes through env, never into the script text.
 - name: Check the pull request
   working-directory: ${{ runner.temp }}
@@ -230,14 +230,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0        # required: the base branch has to be present
-      - uses: vaultcompasshq/intent-guard@v1.10.6
+      - uses: vaultcompasshq/intent-guard@d0804a11609178edd0ad8aa36891b739b04a8f39 # v1.11.0
 ```
 
 No `version` input, because the default is the scanner this action tag shipped
 with. The action tag and the installed package can be separate numbers, as
 they were briefly at 1.5.3, an action-only tag that moved the workflow file
-without publishing new packages. `vaultcompasshq/intent-guard@v1.10.6` installs
-`@vaultcompass/intent-guard@1.10.6`: this release moved both together. Read the
+without publishing new packages. `vaultcompasshq/intent-guard@v1.11.0` installs
+`@vaultcompass/intent-guard@1.11.0`: this release moved both together. Read the
 tag as which workflow step you pinned, and check the `version` input default
 below for which package version that tag actually installs.
 
@@ -271,7 +271,7 @@ binary rather than about the change. Run this on `ubuntu-latest` or
 
 | Input | Default | What it does |
 |-------|---------|--------------|
-| `version` | `1.10.6` | Exact version of `@vaultcompass/intent-guard` to install: three dot-separated numbers with no leading zeros, nothing else (the exact pattern is in `action.yml`). A dist-tag is refused: with one, the program judging a pull request is whichever the registry served that morning. So is anything npm would read as a path rather than a version, such as a value starting with `.` or ending in `.tgz`. |
+| `version` | `1.12.0` | Exact version of `@vaultcompass/intent-guard` to install: three dot-separated numbers with no leading zeros, nothing else (the exact pattern is in `action.yml`). A dist-tag is refused: with one, the program judging a pull request is whichever the registry served that morning. So is anything npm would read as a path rather than a version, such as a value starting with `.` or ending in `.tgz`. |
 | `project` | `.` | Project root, relative to the workspace. No `..`, no absolute path, no leading `-`. |
 | `base` | *(from the event)* | Ref the changed paths are measured against. On a `pull_request` event, `origin/$GITHUB_BASE_REF`. It decides which paths are judged, never where the rules are read from; the action warns on a run that has one and no trust base. |
 | `paths` | *(empty)* | Explicit comma-separated paths instead of, or as well as, `base`. One line: a newline in the value is refused rather than read as another separator. |
@@ -325,7 +325,7 @@ pnpm intent-guard -- rules audit --project .
 
 ## Status
 
-**Version:** `1.10.6`: stable CLI/API on npm (`@vaultcompass/intent-guard*`); see [docs/release/stability-policy.md](./docs/release/stability-policy.md)  
+**Version:** `1.12.0`: stable CLI/API on npm (`@vaultcompass/intent-guard*`); see [docs/release/stability-policy.md](./docs/release/stability-policy.md)  
 **Repository:** https://github.com/vaultcompasshq/intent-guard (public, MIT)
 
 **Packages:** `packages/schema` · `packages/core` · `packages/skill` · `packages/cli`
