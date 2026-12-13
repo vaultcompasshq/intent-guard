@@ -1,7 +1,7 @@
 {
   "name": "intent-guard",
   "private": true,
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Intent fidelity for AI-assisted development",
   "license": "MIT",
   "scripts": {
@@ -40,7 +40,7 @@
     "node": ">=20"
   },
   "devDependencies": {
-    "@vaultcompass/conductor": "1.0.0",
+    "@vaultcompass/conductor": "1.2.0",
     "@vaultcompass/dep-guard": "0.22.1",
     "@vaultcompass/intent-guard": "1.11.0",
     "@vaultcompass/intent-guard-schema": "workspace:*",
