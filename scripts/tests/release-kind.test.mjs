@@ -601,8 +601,8 @@ describe(".github/workflows/release.yml wiring", () => {
   // Every step in the job that holds id-token, in order. Checkout and
   // Node setup are ungated; everything that publishes is gated.
   const PUBLISH_JOB_STEPS = [
-    "uses:actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0",
-    "uses:actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+    "uses:actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+    "uses:actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0",
     "Upgrade npm for OIDC trusted publishing",
     "Download the packed tarballs",
     "Publish to npm",
@@ -615,9 +615,9 @@ describe(".github/workflows/release.yml wiring", () => {
 
   // Every step before the decision, in order.
   const STEPS_BEFORE_DECISION = [
-    "uses:actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0",
-    "uses:pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0",
-    "uses:actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+    "uses:actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+    "uses:pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1",
+    "uses:actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0",
     "Assert the tagged commit is on main",
   ];
 

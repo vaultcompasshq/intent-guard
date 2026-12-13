@@ -7,6 +7,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- The composite Action's setup-node step moves from v6.4.0 to v7.2.0 (pinned by SHA). Both run on node24 and the step still installs Node 22, so callers see no change in inputs, outputs or runner requirements.
+
 ## [1.12.0] - 2026-12-13
 
 This is a minor release (1.12.0) under docs/release/stability-policy.md,
