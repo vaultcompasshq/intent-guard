@@ -463,7 +463,7 @@ their name and does not mistake `x` NEWLINE `package.json` for one. Pinned by
 `does not treat a file named like a manifest with a newline prefix as one` in
 `packages/core/tests/budget.test.ts`. Which files the rule counts as a
 manifest or lockfile is the closed list `DEPENDENCY_FILE_NAMES` plus the
-requirements and gemspec patterns in `isManifestPath`
+requirements, constraints, pylock and gemspec patterns in `isManifestPath`
 (`packages/core/src/budget.ts`), compared with the whole last path segment
 and ignoring case; the "Dependency files" section of `docs/cli-reference.md`
 states the same list. Pinned in `packages/core/tests/budget.test.ts`, group

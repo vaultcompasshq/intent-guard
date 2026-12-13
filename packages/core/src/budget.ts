@@ -44,7 +44,7 @@ export interface BudgetResult {
  * so `package.json.bak` is not a manifest and neither is anything under a
  * directory named `go.mod`.
  */
-const DEPENDENCY_FILE_NAMES: ReadonlySet<string> = new Set([
+export const DEPENDENCY_FILE_NAMES: ReadonlySet<string> = new Set([
   // Node
   "package.json",
   "package-lock.json",
@@ -54,7 +54,20 @@ const DEPENDENCY_FILE_NAMES: ReadonlySet<string> = new Set([
   "pnpm-workspace.yaml",
   "bun.lock",
   "bun.lockb",
-  // Python (requirements files are the pattern below)
+  // pnpm's alternative manifest names, read in place of package.json
+  "package.yaml",
+  "package.json5",
+  // Package manager files that add, change or redirect what gets installed:
+  // a registry or override (.npmrc), a readPackage hook (.pnpmfile.cjs),
+  // packageExtensions or a registry (.yarnrc.yml)
+  ".npmrc",
+  ".pnpmfile.cjs",
+  ".yarnrc.yml",
+  // Deno
+  "deno.json",
+  "deno.jsonc",
+  "deno.lock",
+  // Python (requirements, constraints and pylock files are the patterns below)
   "pyproject.toml",
   "poetry.lock",
   "uv.lock",
@@ -88,26 +101,58 @@ const DEPENDENCY_FILE_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * `requirements.txt`, `requirements.in`, and the same with a `-`, `_` or `.`
- * suffix before the extension (`requirements-dev.txt`). The separator is
- * required, so `requirementsfoo.txt` is not one, and so is the stem, so
- * `my-requirements.txt` is not one either.
+ * True when `name` ends in one of `extensions` and the stem before it contains
+ * `word` as a whole word, that is with the start or end of the stem or a `-`,
+ * `_` or `.` on each side. Written as a split, not a regular expression: a
+ * path comes from the change under review, and the pattern for this backtracks
+ * polynomially on a long name that repeats the word.
  */
-const REQUIREMENTS_FILE_RE = /^requirements(?:[-_.][^/]*)?\.(?:txt|in)$/;
+function stemHasWord(name: string, word: string, extensions: readonly string[]): boolean {
+  const extension = extensions.find((candidate) => name.endsWith(candidate));
+  if (extension === undefined) return false;
+  return name.slice(0, -extension.length).split(/[-_.]/).includes(word);
+}
 
-/** A `.txt` or `.in` file directly inside a directory named `requirements`. */
-const REQUIREMENTS_DIR_FILE_RE = /^[^/]+\.(?:txt|in)$/;
+/**
+ * A requirements file: a `.txt` or `.in` file whose stem contains
+ * `requirements` as a whole word: `requirements.txt`, `requirements-dev.txt`,
+ * `dev-requirements.txt`, `test_requirements.in`. `requirementsfoo.txt` and
+ * `notrequirements.txt` are not.
+ */
+function isRequirementsFile(name: string): boolean {
+  return stemHasWord(name, "requirements", [".txt", ".in"]);
+}
+
+/**
+ * A pip constraints file: a `.txt` file whose stem contains `constraints` as a
+ * whole word, by the same rule as requirements files (`constraints.txt`,
+ * `dev-constraints.txt`, `constraints-py312.txt`).
+ */
+function isConstraintsFile(name: string): boolean {
+  return stemHasWord(name, "constraints", [".txt"]);
+}
+
+/**
+ * A PEP 751 lockfile: `pylock.toml` or `pylock.<name>.toml`, where the name
+ * has no dot, as the PyPA file name rule `^pylock\.([^.]+)\.toml$` states.
+ */
+const PYLOCK_FILE_RE = /^pylock(?:\.[^./]+)?\.toml$/;
+
+/** A `.txt` or `.in` file, checked against a `requirements` directory above it. */
+const REQUIREMENTS_DIR_FILE_RE = /\.(?:txt|in)$/;
 
 function isManifestPath(path: string): boolean {
   const segments = path.toLowerCase().split("/");
   const name = segments[segments.length - 1];
   if (DEPENDENCY_FILE_NAMES.has(name)) return true;
-  if (REQUIREMENTS_FILE_RE.test(name)) return true;
+  if (isRequirementsFile(name)) return true;
+  if (isConstraintsFile(name)) return true;
+  if (PYLOCK_FILE_RE.test(name)) return true;
   if (name.length > ".gemspec".length && name.endsWith(".gemspec")) return true;
+  // A `.txt` or `.in` file anywhere under a directory named `requirements`.
   return (
-    segments.length > 1 &&
-    segments[segments.length - 2] === "requirements" &&
-    REQUIREMENTS_DIR_FILE_RE.test(name)
+    REQUIREMENTS_DIR_FILE_RE.test(name) &&
+    segments.slice(0, -1).includes("requirements")
   );
 }
 
@@ -269,7 +314,7 @@ export function evaluateBudget(
         violation(
           "allow_new_dependencies",
           "soft_block",
-          `Edited dependency manifest(s) while allow_new_dependencies is false: ${matched.join(", ")}`,
+          `Edited dependency file(s) while allow_new_dependencies is false: ${matched.join(", ")}`,
           matched,
         ),
       );

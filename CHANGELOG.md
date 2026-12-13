@@ -14,6 +14,40 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - The CI gate pin and the intent-guard devDependency move to intent-guard 1.11.0. The conductor, dep-guard and vault-guard pins are unchanged.
 - Documentation only, from the 2026-12-09 docs audit (no behaviour change). The README's workflow example pins the Action by full commit SHA with the tag as a comment, as conductor's README advises. SECURITY.md names 1.11.x as the supported minor. One link in an old CHANGELOG entry follows the renamed CONTRIBUTING.md heading.
 
+### Fixed
+
+- **`allow_new_dependencies: false` reports more dependency files, so it can
+  newly block you (the 2026-12-09 audit's L1).** 1.11.0 still passed, with no
+  violation and no note, the split requirements files named the other way
+  round, pip constraints files, files further down a `requirements/`
+  directory, pnpm's alternative manifest names, the package manager files
+  that can add or redirect a dependency without touching a manifest, and
+  Deno's manifest and lockfile. It now also reports any `.txt` or `.in` file
+  whose stem contains `requirements` as a whole word (`dev-requirements.txt`,
+  `test-requirements.txt`, `test_requirements.in`); any `.txt` file whose
+  stem contains `constraints` the same way (`constraints.txt`,
+  `dev-constraints.txt`); `pylock.toml` and `pylock.<name>.toml` with no
+  dot in the name, as the PyPA file name rule states; a `.txt`
+  or `.in` file at any depth under a `requirements/` directory
+  (`requirements/prod/base.txt`), where 1.11.0 matched only a file directly
+  inside it; `package.yaml` and `package.json5`; `.npmrc`, `.pnpmfile.cjs`
+  and `.yarnrc.yml`; and `deno.json`, `deno.jsonc` and `deno.lock`. Every
+  name matched before still matches. A contract with
+  `allow_new_dependencies: false` that passed a change to one of these files
+  now soft-blocks it (exit 1); an edit to `.npmrc` that changes nothing about
+  dependencies is reported too. Approve the change by setting the field to
+  true or leaving it out, as for any other dependency file. Nothing changes
+  when the field is true or unset, the contract schema does not change, and
+  the violation is the same `allow_new_dependencies` soft block naming the
+  files, its message now saying "dependency file(s)" where it said
+  "dependency manifest(s)". Other ecosystems (.NET, Swift, Dart, Elixir, conda, vcpkg) and other
+  package manager configuration (`pip.conf`, `uv.toml`, `bunfig.toml`, Yarn
+  1's `.yarnrc`) are still not on the list, and
+  [the reference](./docs/cli-reference.md#dependency-files) says so. Each
+  name and pattern has a test, with near-miss names that must not match, and
+  the test that pins the documented table to the tested list covers the new
+  rows.
+
 ## [1.11.0] - 2026-12-08
 
 This is a minor release (1.11.0) under docs/release/stability-policy.md,

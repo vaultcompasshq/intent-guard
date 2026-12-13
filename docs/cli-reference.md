@@ -777,8 +777,9 @@ and a test fails when this table and that list disagree.
 
 | Ecosystem | Files |
 |-----------|-------|
-| Node | `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `bun.lock`, `bun.lockb` |
-| Python | `pyproject.toml`, `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile`, `Pipfile.lock`, `setup.py`, `setup.cfg`, `requirements*.txt`, `requirements*.in`, `requirements/*.txt`, `requirements/*.in` |
+| Node | `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `bun.lock`, `bun.lockb`, `package.yaml`, `package.json5`, `.npmrc`, `.pnpmfile.cjs`, `.yarnrc.yml` |
+| Deno | `deno.json`, `deno.jsonc`, `deno.lock` |
+| Python | `pyproject.toml`, `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile`, `Pipfile.lock`, `setup.py`, `setup.cfg`, `pylock.toml`, `pylock.*.toml`, `*requirements*.txt`, `*requirements*.in`, `*constraints*.txt`, `requirements/**/*.txt`, `requirements/**/*.in` |
 | Java and Kotlin | `pom.xml`, `build.gradle`, `build.gradle.kts`, `settings.gradle`, `settings.gradle.kts`, `gradle.lockfile`, `libs.versions.toml` |
 | Go | `go.mod`, `go.sum`, `go.work`, `go.work.sum` |
 | Rust | `Cargo.toml`, `Cargo.lock` |
@@ -792,22 +793,39 @@ How a path is compared:
   dependency files.
 - Case is ignored, unlike the budget globs: `PACKAGE.JSON` and `pipfile` are
   flagged, because a case-insensitive checkout opens them as the manifest.
-- `requirements*.txt` is `requirements.txt` or `requirements` followed by
-  `-`, `_` or `.` and anything, then `.txt`: `requirements-dev.txt` and
-  `requirements_test.txt`, but not `requirementsfoo.txt`,
-  `my-requirements.txt` or `requirements.md`. The `.in` form is the same.
-- `requirements/*.txt` is a `.txt` file directly inside a directory named
-  `requirements`, at any depth (`services/api/requirements/prod.txt`). A file
-  further down (`requirements/prod/base.txt`) is not matched. The `.in` form
-  is the same.
+- `*requirements*.txt` is a `.txt` name whose stem contains `requirements`
+  as a whole word: at the start of the stem or after a `-`, `_` or `.`, and
+  at the end of the stem or before one. `requirements.txt`,
+  `requirements-dev.txt`, `requirements_test.txt`, `dev-requirements.txt`
+  and `test-requirements.txt` match; `requirementsfoo.txt`,
+  `notrequirements.txt` and `requirements.md` do not. The `.in` form is the
+  same.
+- `*constraints*.txt` is the same rule for a pip constraints file:
+  `constraints.txt`, `dev-constraints.txt`, `constraints-py312.txt`, but not
+  `myconstraints.txt` or `constraints.in`.
+- `pylock.*.toml` is a PEP 751 lockfile with a name between `pylock.` and
+  `.toml` that contains no dot, as the PyPA file name rule states
+  (`pylock.dev.toml`, but not `pylock.dev.backup.toml`).
+- `requirements/**/*.txt` is a `.txt` file anywhere under a directory named
+  `requirements`, at any depth (`services/api/requirements/prod.txt`,
+  `requirements/prod/base.txt`, `requirements/prod/.txt`). The `.in` form is
+  the same.
 - `*.gemspec` is any name ending in `.gemspec` with at least one character
   before it.
 
+`.npmrc`, `.pnpmfile.cjs` and `.yarnrc.yml` are configuration rather than
+manifests, and are on the list because an edit to one can change what gets
+installed without touching a manifest: a registry or an override in
+`.npmrc`, a `readPackage` hook in `.pnpmfile.cjs`, `packageExtensions` or a
+registry in `.yarnrc.yml`. An edit to one of them that changes nothing about
+dependencies is still reported.
+
 Nothing else is on the list. A file of another ecosystem (a `.csproj`, a
-`deno.json`, a `Package.swift`), a package manager's configuration (`.npmrc`),
-or a dependency file under a name not shown here is not reported by this
-rule; put it in `protected_paths`, or leave it out of `allowed_paths`, when it
-has to be watched.
+`Package.swift`, a `pubspec.yaml`), another package manager configuration
+file (`pip.conf`, `uv.toml`, `bunfig.toml`, Yarn 1's `.yarnrc`), or a
+dependency file under a name not shown here is not reported by this rule;
+put it in `protected_paths`, or leave it out of `allowed_paths`, when it has
+to be watched.
 
 #### Glob syntax
 

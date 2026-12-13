@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { IntentContract } from "@vaultcompass/intent-guard-schema";
-import { evaluateBudget, matchesGlob } from "../src/budget.js";
+import { DEPENDENCY_FILE_NAMES as RUNTIME_DEPENDENCY_FILE_NAMES, evaluateBudget, matchesGlob } from "../src/budget.js";
 
 const base: IntentContract = {
   contract_id: "ic-20260728-b1c2d3",
@@ -229,6 +229,15 @@ const DEPENDENCY_FILE_NAMES: string[] = [
   "pnpm-workspace.yaml",
   "bun.lock",
   "bun.lockb",
+  "package.yaml",
+  "package.json5",
+  ".npmrc",
+  ".pnpmfile.cjs",
+  ".yarnrc.yml",
+  // Deno
+  "deno.json",
+  "deno.jsonc",
+  "deno.lock",
   // Python
   "pyproject.toml",
   "poetry.lock",
@@ -240,6 +249,8 @@ const DEPENDENCY_FILE_NAMES: string[] = [
   "setup.cfg",
   "requirements.txt",
   "requirements.in",
+  "constraints.txt",
+  "pylock.toml",
   // Java and Kotlin
   "pom.xml",
   "build.gradle",
@@ -264,15 +275,34 @@ const DEPENDENCY_FILE_NAMES: string[] = [
   "composer.lock",
 ];
 
-/** Paths the two patterns (requirements files, gemspecs) must flag. */
+/**
+ * Paths the patterns (requirements, constraints and pylock files, files under
+ * a requirements directory, gemspecs) must flag.
+ */
 const DEPENDENCY_FILE_VARIANTS: string[] = [
   "requirements-dev.txt",
   "requirements_test.txt",
   "requirements.prod.txt",
   "requirements-dev.in",
+  "dev-requirements.txt",
+  "test-requirements.txt",
+  "test_requirements.in",
+  "my-requirements.txt",
+  "ci.requirements.lint.txt",
+  "services/api/dev-requirements.txt",
+  "dev-constraints.txt",
+  "constraints-py312.txt",
+  "constraints_test.txt",
+  "services/api/constraints.txt",
+  "pylock.dev.toml",
+  "services/api/pylock.prod.toml",
   "requirements/base.txt",
   "requirements/dev.in",
   "services/api/requirements/prod.txt",
+  "requirements/prod/base.txt",
+  "services/api/requirements/envs/ci/test.in",
+  "requirements/prod/.txt",
+  "requirements/.in",
   "mygem.gemspec",
   "gems/my-gem/my-gem.gemspec",
 ];
@@ -283,12 +313,39 @@ const NOT_DEPENDENCY_FILES: string[] = [
   "docs/requirements.md",
   "requirements",
   "requirementsfoo.txt",
-  "my-requirements.txt",
+  "requirementsfoo.in",
+  "notrequirements.txt",
+  "requirements-dev.md",
   "requirements/README.md",
-  "requirements/prod/base.txt",
+  "requirements/prod/README.md",
   "notrequirements/base.txt",
+  "requirements.txt/main.py",
+  "constraints.md",
+  "constraints.in",
+  "constraintsfoo.txt",
+  "myconstraints.txt",
+  "docs/constraints.yaml",
+  "pylock.json",
+  "pylock.toml.bak",
+  "xpylock.toml",
+  "pylock.dev.backup.toml",
+  "pylock..toml",
+  "pylocks.toml",
   "package.json.bak",
-  "package.json5",
+  "package.yml",
+  "package.yaml.bak",
+  "my-package.yaml",
+  "package.json5.bak",
+  "npmrc",
+  ".npmrc.bak",
+  ".npmrc/x",
+  "pnpmfile.cjs",
+  ".pnpmfile.cjs.bak",
+  ".yarnrc.yml.bak",
+  "yarnrc.yml",
+  "deno.json.bak",
+  "deno.lock.md",
+  "my-deno.json",
   "xpackage.json",
   "my-package.json",
   "package.jsonc",
@@ -340,8 +397,35 @@ describe("allow_new_dependencies: the dependency file list", () => {
   });
 
   it("matches the name whatever its case", () => {
-    const paths = ["PACKAGE.JSON", "pipfile", "cargo.toml", "GEMFILE", "Requirements-Dev.TXT", "X.GemSpec"];
+    const paths = [
+      "PACKAGE.JSON",
+      "pipfile",
+      "cargo.toml",
+      "GEMFILE",
+      "Requirements-Dev.TXT",
+      "X.GemSpec",
+      "Dev-Requirements.TXT",
+      "Constraints.TXT",
+      "PyLock.Dev.TOML",
+      "Requirements/Prod/Base.TXT",
+      ".NPMRC",
+      "Package.YAML",
+      "Deno.JSONC",
+    ];
     expect(dependencyViolation(paths)?.matched).toEqual(paths);
+  });
+
+  it("decides a long name that repeats the word quickly", () => {
+    // The whole-word rule was first written as a pattern that backtracks
+    // polynomially on a name like this one; a path comes from the change
+    // under review, so the rule is a split instead.
+    const repeated = (word: string): string => `${word}-${`-${word}-`.repeat(20000)}`;
+    const started = Date.now();
+    expect(dependencyViolation([`${repeated("requirements")}.py`])).toBeUndefined();
+    expect(dependencyViolation([`${repeated("constraints")}.py`])).toBeUndefined();
+    const long = `${repeated("requirements")}.txt`;
+    expect(dependencyViolation([long])?.matched).toEqual([long]);
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it("is a soft block that names every dependency file and nothing else", () => {
@@ -356,6 +440,48 @@ describe("allow_new_dependencies: the dependency file list", () => {
       "build.gradle.kts",
       "requirements-dev.txt",
     ]);
+  });
+
+  it("soft-blocks the files the 2026-12-09 audit found passing, and only them", () => {
+    const added = [
+      "dev-requirements.txt",
+      "test-requirements.txt",
+      "constraints.txt",
+      "requirements/prod/base.txt",
+      "package.yaml",
+      "package.json5",
+      ".pnpmfile.cjs",
+      ".yarnrc.yml",
+      ".npmrc",
+      "deno.json",
+      "deno.lock",
+    ];
+    const result = evaluateBudget(
+      withBudget({ allowed_paths: ["**"], allow_new_dependencies: false }),
+      ["src/a.ts", ...added],
+    );
+    expect(result.action).toBe("soft_block");
+    expect(result.violations).toHaveLength(1);
+    expect(result.violations[0].matched).toEqual(added);
+  });
+
+  it("leaves the added files alone when allow_new_dependencies is true or unset", () => {
+    const paths = [
+      "dev-requirements.txt",
+      "constraints.txt",
+      "pylock.toml",
+      "requirements/prod/base.txt",
+      "package.yaml",
+      ".npmrc",
+      ".pnpmfile.cjs",
+      ".yarnrc.yml",
+      "deno.jsonc",
+    ];
+    for (const budget of [{ allowed_paths: ["**"], allow_new_dependencies: true }, { allowed_paths: ["**"] }]) {
+      const result = evaluateBudget(withBudget(budget), paths);
+      expect(result.action).toBe("ok");
+      expect(result.violations).toEqual([]);
+    }
   });
 
   it("is the list docs/cli-reference.md states", () => {
@@ -373,9 +499,31 @@ describe("allow_new_dependencies: the dependency file list", () => {
     const documented = [...section.matchAll(/^\| [^|]+ \| (.+) \|$/gm)]
       .flatMap((row) => [...row[1].matchAll(/`([^`]+)`/g)].map((m) => m[1]))
       .sort();
-    const patterns = ["requirements*.txt", "requirements*.in", "requirements/*.txt", "requirements/*.in", "*.gemspec"];
+    // The documented patterns stand in for the tested names they cover.
+    const coveredByPattern = ["requirements.txt", "requirements.in", "constraints.txt"];
+    const patterns = [
+      "*requirements*.txt",
+      "*requirements*.in",
+      "*constraints*.txt",
+      "pylock.*.toml",
+      "requirements/**/*.txt",
+      "requirements/**/*.in",
+      "*.gemspec",
+    ];
     expect(documented).toEqual(
-      [...DEPENDENCY_FILE_NAMES.filter((n) => !/^requirements\./.test(n)), ...patterns].sort(),
+      [...DEPENDENCY_FILE_NAMES.filter((n) => !coveredByPattern.includes(n)), ...patterns].sort(),
+    );
+  });
+
+  it("is the list the runtime checks", () => {
+    // The names this file tests, less those a runtime pattern covers, are
+    // exactly the runtime's closed list: a name added to one side only fails
+    // here, and through the test above, against the documented table.
+    const coveredByRuntimePattern = ["requirements.txt", "requirements.in", "constraints.txt", "pylock.toml"];
+    expect([...RUNTIME_DEPENDENCY_FILE_NAMES].sort()).toEqual(
+      DEPENDENCY_FILE_NAMES.filter((n) => !coveredByRuntimePattern.includes(n))
+        .map((n) => n.toLowerCase())
+        .sort(),
     );
   });
 });
