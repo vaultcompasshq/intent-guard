@@ -1,4 +1,8 @@
-import type { IntentContract } from "@vaultcompass/intent-guard-schema";
+import type {
+  ConstraintPriority,
+  ConstraintSource,
+  IntentContract,
+} from "@vaultcompass/intent-guard-schema";
 import { askScopeSentences } from "./extract.js";
 import { findingFingerprint } from "./fingerprint.js";
 import { DRIFT_WEIGHTS, type DriftAction } from "./rubric.js";
@@ -72,6 +76,13 @@ export interface DriftFinding {
    * advisory. `none` never becomes a finding.
    */
   strength?: "strong" | "partial";
+  /**
+   * True when a strong prose-sourced constraint match was capped and did
+   * not raise the score. Absent on every other finding. Not part of the
+   * fingerprint: consumers should read this field rather than the message
+   * prefix, which is documented as unstable.
+   */
+  advisory?: true;
 }
 
 export interface DriftScore {
@@ -112,27 +123,49 @@ const DEFAULT_THRESHOLDS: DriftThresholds = {
   partial_coverage: 0.3,
 };
 
-const PRIORITY_SEVERITY: Record<string, number> = {
+const PRIORITY_SEVERITY: Record<ConstraintPriority, number> = {
   critical: 90,
   high: 60,
   medium: 35,
   low: 15,
 };
 
-// The cap keys on the constraint's source, not on where it currently lives:
-// extract writes a prose-sourced constraint into the frozen contract
-// verbatim, and freezing does not change its source, so it stays capped
-// after freeze. A strong match is still recorded, and it does not raise
-// constraintViolation, criticalViolated, or the exit code. user-stated and
-// the other contract sources keep priority severity. The only way to a
-// blocking constraint from a prose rule is `intent-guard correct
-// --promote`, which records source: user-correction.
-const PROSE_CONSTRAINT_SOURCES = new Set([
-  "AGENTS.md",
-  "CLAUDE.md",
-  "GEMINI.md",
-  "cursor-rules",
-]);
+const KNOWN_PRIORITIES = new Set<string>(Object.keys(PRIORITY_SEVERITY));
+
+// Exhaustive partition of ConstraintSource. Adding a source without
+// classifying it here is a compile error, so a new prose location cannot
+// silently skip the advisory cap (issue 95). The cap keys on the
+// constraint's source, not on where it currently lives: extract writes a
+// prose-sourced constraint into the frozen contract verbatim, and freezing
+// does not change its source, so it stays capped after freeze. A strong
+// match is still recorded, and it does not raise constraintViolation,
+// criticalViolated, or the exit code. user-stated and the other contract
+// sources keep priority severity. The only way to a blocking constraint
+// from a prose rule is `intent-guard correct --promote`, which records
+// source: user-correction.
+const CONSTRAINT_SOURCE_IS_PROSE: Record<ConstraintSource, boolean> = {
+  "AGENTS.md": true,
+  "CLAUDE.md": true,
+  "GEMINI.md": true,
+  "cursor-rules": true,
+  "continue-rules": true,
+  "kiro-steering": true,
+  "user-stated": false,
+  "user-correction": false,
+  "superpowers-spec": false,
+  "project-spec": false,
+};
+
+function isProseConstraintSource(source: string): boolean {
+  return (
+    Object.hasOwn(CONSTRAINT_SOURCE_IS_PROSE, source) &&
+    CONSTRAINT_SOURCE_IS_PROSE[source as ConstraintSource]
+  );
+}
+
+function knownPriority(priority: string): ConstraintPriority | null {
+  return KNOWN_PRIORITIES.has(priority) ? (priority as ConstraintPriority) : null;
+}
 
 const PIVOT_PHRASES = /\b(actually|also|while we're at it|and another thing)\b/i;
 
@@ -244,6 +277,7 @@ export function scoreDrift(
     message: string,
     matched: string[],
     strength?: "strong" | "partial",
+    advisory?: true,
   ): void => {
     details.push({
       fingerprint: findingFingerprint({
@@ -256,6 +290,7 @@ export function scoreDrift(
       message,
       matched,
       ...(strength ? { strength } : {}),
+      ...(advisory ? { advisory } : {}),
     });
   };
 
@@ -354,30 +389,40 @@ export function scoreDrift(
       CONSTRAINT_NOISE_TOKENS,
     );
     if (strength === "none") continue;
-    const prose = PROSE_CONSTRAINT_SOURCES.has(c.source);
+    const prose = isProseConstraintSource(c.source);
+    const priority = knownPriority(c.priority);
+    // An unvalidated priority outside the schema enum is not a real
+    // priority. Fail closed: score it as critical rather than falling
+    // through to low, and never interpolate the raw value into a message
+    // that would start with "advisory " (issue 114). A contract file with
+    // such a priority is rejected when it is loaded.
+    const scoredPriority: ConstraintPriority = priority ?? "critical";
     if (strength === "strong" && !prose) {
-      const severity = PRIORITY_SEVERITY[c.priority] ?? PRIORITY_SEVERITY.low;
+      const severity = PRIORITY_SEVERITY[scoredPriority];
       if (severity > constraintViolation) constraintViolation = severity;
-      if (c.priority === "critical") criticalViolated = true;
+      if (scoredPriority === "critical") criticalViolated = true;
     }
     // The priority is in the message but not in the rule id: raising a
     // constraint from high to critical is the same finding about the same
     // rule, and a stored id should survive that edit. A prose source is
     // capped at advisory even when the match is strong: the message names
-    // that, and the matched term, and the score is left alone.
+    // that, and the matched term, and the score is left alone. The
+    // machine-readable mark is finding.advisory, not the prefix.
     const matchedText = matched.join(", ");
-    const message =
-      prose && strength === "strong"
-        ? `advisory ${c.priority} constraint at risk: "${c.rule}" (matched: ${matchedText})`
-        : strength === "partial"
-          ? `possible ${c.priority} constraint at risk: "${c.rule}" (matched: ${matchedText})`
-          : `${c.priority} constraint at risk: "${c.rule}" (matched: ${matchedText})`;
+    const priorityLabel = priority ?? "invalid priority";
+    const capped = prose && strength === "strong";
+    const message = capped
+      ? `advisory ${priorityLabel} constraint at risk: "${c.rule}" (matched: ${matchedText})`
+      : strength === "partial"
+        ? `possible ${priorityLabel} constraint at risk: "${c.rule}" (matched: ${matchedText})`
+        : `${priorityLabel} constraint at risk: "${c.rule}" (matched: ${matchedText})`;
     addFinding(
       "constraint_violation",
       `constraint_violation:${c.rule}`,
       message,
       matched,
       strength,
+      capped ? true : undefined,
     );
   }
 

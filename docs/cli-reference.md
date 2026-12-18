@@ -66,7 +66,9 @@ Only `strong` findings increment the scope-creep or constraint score;
 thresholds live on `drift.thresholds` in `.intent-guard/config.yaml`. A
 `strong` constraint match is capped at advisory instead, with no score
 increment, when the constraint's `source` is a prose rules file (`CLAUDE.md`,
-`AGENTS.md`, `GEMINI.md`, cursor rules). See `intent-guard check` below.
+`AGENTS.md`, `GEMINI.md`, cursor rules, Continue rules, Kiro steering). The
+capped finding carries `advisory: true` on `finding_details`. See
+`intent-guard check` below.
 
 **An out_of_scope match whose only evidence is a file-name keyword is not
 counted.** A rule "Do not change sync" and a changed
@@ -462,7 +464,8 @@ Exits non-zero when no **approved** contract exists or staged changes drift past
 a blocking threshold. Used by the pre-commit hook / CI.
 
 A constraint whose `source` is a prose rules file (`CLAUDE.md`, `AGENTS.md`,
-`GEMINI.md`, cursor rules) is advisory: a strong match is still reported, but
+`GEMINI.md`, cursor rules, Continue rules, Kiro steering) is advisory: a
+strong match is still reported, with `advisory: true` on the finding, but
 it never contributes to a blocking threshold, including after `intent-guard
 freeze` writes it into the contract, because freezing does not change its
 `source`. Only `source: user-stated` and a constraint added by `intent-guard
