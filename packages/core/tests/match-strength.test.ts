@@ -259,7 +259,14 @@ describe("scoreDrift coverage threshold", () => {
   it("caps a prose critical rule that is strong on a path at advisory", () => {
     const path = "src/billing/x.ts";
     const rule = "Never billing";
-    for (const source of ["CLAUDE.md", "AGENTS.md", "GEMINI.md", "cursor-rules"] as const) {
+    for (const source of [
+      "CLAUDE.md",
+      "AGENTS.md",
+      "GEMINI.md",
+      "cursor-rules",
+      "continue-rules",
+      "kiro-steering",
+    ] as const) {
       const result = scoreDrift(
         contract({
           out_of_scope: [],
@@ -271,6 +278,7 @@ describe("scoreDrift coverage threshold", () => {
       expect(result.action).toBe("proceed");
       const finding = result.finding_details.find((f) => f.category === "constraint_violation");
       expect(finding?.strength).toBe("strong");
+      expect(finding?.advisory).toBe(true);
       expect(finding?.message).toMatch(/advisory/);
       // The rule text ("Never billing") already contains "billing", so a
       // plain toContain("billing") would pass even if the matched-term
@@ -287,6 +295,57 @@ describe("scoreDrift coverage threshold", () => {
     );
     expect(frozen.categories.constraint_violation).toBe(90);
     expect(frozen.action).toBe("soft_block");
+    const frozenFinding = frozen.finding_details.find((f) => f.category === "constraint_violation");
+    expect(frozenFinding?.advisory).toBeUndefined();
+  });
+
+  // Issue 114: a consumer must be able to tell a capped finding from an
+  // uncapped one without reading the message prefix, which the type
+  // documents as unstable. A hand-edited priority of "advisory" must not
+  // produce that prefix while still counting toward the score.
+  it("marks a capped prose finding with advisory true and leaves a blocking finding unmarked", () => {
+    const capped = scoreDrift(
+      contract({
+        out_of_scope: [],
+        constraints: [{ source: "cursor-rules", rule: "Never billing", priority: "critical" }],
+      }),
+      { changedPaths: ["src/billing/x.ts"] },
+    );
+    const cappedFinding = capped.finding_details.find((f) => f.category === "constraint_violation");
+    expect(cappedFinding?.advisory).toBe(true);
+
+    const blocking = scoreDrift(
+      contract({
+        out_of_scope: [],
+        constraints: [{ source: "user-stated", rule: "Never billing", priority: "critical" }],
+      }),
+      { changedPaths: ["src/billing/x.ts"] },
+    );
+    const blockingFinding = blocking.finding_details.find((f) => f.category === "constraint_violation");
+    expect(blockingFinding?.advisory).toBeUndefined();
+    expect(blocking.categories.constraint_violation).toBe(90);
+  });
+
+  it("does not let a hand-edited priority of advisory mimic a prose cap", () => {
+    const result = scoreDrift(
+      contract({
+        out_of_scope: [],
+        constraints: [
+          {
+            source: "user-stated",
+            rule: "Never billing",
+            priority: "advisory" as IntentContract["constraints"][number]["priority"],
+          },
+        ],
+      }),
+      { changedPaths: ["src/billing/x.ts"] },
+    );
+    const finding = result.finding_details.find((f) => f.category === "constraint_violation");
+    expect(finding?.advisory).toBeUndefined();
+    expect(finding?.message.startsWith("advisory ")).toBe(false);
+    expect(finding?.message).toContain("invalid priority");
+    expect(result.categories.constraint_violation).toBe(90);
+    expect(result.action).toBe("soft_block");
   });
 
   it("derives target tokens only from the input changed paths and signals", () => {

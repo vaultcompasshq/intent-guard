@@ -9,6 +9,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- A strong constraint match from `continue-rules` or `kiro-steering` is capped at advisory, the same as `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and cursor rules. A contract that already lists such a constraint stops blocking on it; re-record it as `user-stated` or promote it with `correct --promote` to keep it blocking. The prose-source table is an exhaustive partition of `ConstraintSource`, so a source that is not classified there fails to compile. A capped finding now carries `advisory: true` on `finding_details`, so a consumer does not have to key on the message prefix. `scoreDrift`, when handed a contract that was not schema-validated, scores a priority outside `critical`, `high`, `medium`, and `low` as critical, and never writes it into a message that starts with `advisory `. A contract file with such a priority is still rejected when it is loaded (issues 95 and 114).
+
 - The composite Action's setup-node step moves from v6.4.0 to v7.2.0 (pinned by SHA). Both run on node24 and the step still installs Node 22, so callers see no change in inputs, outputs or runner requirements.
 - The CI gate pin and the intent-guard devDependency move to intent-guard 1.12.0, and the README Action example pins the v1.12.0 commit, with the README and docs/INVARIANTS.md lines that name it. The conductor, dep-guard and vault-guard pins are unchanged.
 
