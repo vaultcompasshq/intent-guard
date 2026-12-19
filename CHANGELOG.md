@@ -7,7 +7,33 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-18
+
+This is a minor release (1.13.0) under docs/release/stability-policy.md,
+not a patch, because it changes what blocks and adds an optional output
+field. A strong constraint match whose source is `continue-rules` or
+`kiro-steering` used to soft-block (exit 1) and is now reported as
+advisory, as the other prose sources already were. Nothing that passed
+before now blocks, the contract schema does not change, and every
+contract that was valid stays valid. No loader writes those two sources
+into a contract today, so only a contract that lists one by hand is
+affected. The new field is `advisory: true` on a capped finding in
+`finding_details`. The rest of the release is tests, one Action step
+version move, and CI pin moves.
+
+Upgrading from 1.12.0: if a contract lists a constraint with
+`source: continue-rules` or `source: kiro-steering` that you rely on to
+block, re-record it as `user-stated`, or promote it with
+`intent-guard correct --promote`, which records `source: user-correction`.
+A consumer that told a capped finding from a blocking one by the
+`advisory ` message prefix can read `advisory: true` on the finding
+instead; the prefix is unchanged in this release.
+
 ### Changed
+
+- SECURITY.md names 1.13.x as the supported minor.
+
+- Tests now pin the blocking half of the prose-source table (`user-stated`, `user-correction`, `superpowers-spec`, `project-spec`), check that table against the contract schema's `source` enum, and pin that an unknown or inherited-name source handed to `scoreDrift` still blocks and that a partial prose match carries no `advisory` mark. No source change.
 
 - A strong constraint match from `continue-rules` or `kiro-steering` is capped at advisory, the same as `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and cursor rules. A contract that already lists such a constraint stops blocking on it; re-record it as `user-stated` or promote it with `correct --promote` to keep it blocking. The prose-source table is an exhaustive partition of `ConstraintSource`, so a source that is not classified there fails to compile. A capped finding now carries `advisory: true` on `finding_details`, so a consumer does not have to key on the message prefix. `scoreDrift`, when handed a contract that was not schema-validated, scores a priority outside `critical`, `high`, `medium`, and `low` as critical, and never writes it into a message that starts with `advisory `. A contract file with such a priority is still rejected when it is loaded (issues 95 and 114).
 
