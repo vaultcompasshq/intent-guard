@@ -231,14 +231,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0        # required: the base branch has to be present
-      - uses: vaultcompasshq/intent-guard@0337a8f189eedcae29a0a88eba21d99f48e45270 # v1.12.0
+      - uses: vaultcompasshq/intent-guard@dbc4b7e13d6071e813d281d2bb3e7f185d77ef39 # v1.13.0
 ```
 
 No `version` input, because the default is the scanner this action tag shipped
 with. The action tag and the installed package can be separate numbers, as
 they were briefly at 1.5.3, an action-only tag that moved the workflow file
-without publishing new packages. `vaultcompasshq/intent-guard@v1.12.0` installs
-`@vaultcompass/intent-guard@1.12.0`: this release moved both together. Read the
+without publishing new packages. `vaultcompasshq/intent-guard@v1.13.0` installs
+`@vaultcompass/intent-guard@1.13.0`: this release moved both together. Read the
 tag as which workflow step you pinned, and check the `version` input default
 below for which package version that tag actually installs.
 
