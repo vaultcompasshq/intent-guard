@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import type { IntentContract } from "@vaultcompass/intent-guard-schema";
 import { scoreDrift, targetTokens } from "../src/drift.js";
@@ -346,6 +347,137 @@ describe("scoreDrift coverage threshold", () => {
     expect(finding?.message).toContain("invalid priority");
     expect(result.categories.constraint_violation).toBe(90);
     expect(result.action).toBe("soft_block");
+  });
+
+  // The table in drift.ts that splits constraint sources into prose (capped)
+  // and contract (blocking) is not exported. This copy is checked against
+  // the schema enum, so a source added to the schema fails here until it is
+  // classified and scored below.
+  const EXPECTED_SOURCE_KIND: Record<
+    IntentContract["constraints"][number]["source"],
+    "prose" | "blocking"
+  > = {
+    "AGENTS.md": "prose",
+    "CLAUDE.md": "prose",
+    "GEMINI.md": "prose",
+    "cursor-rules": "prose",
+    "continue-rules": "prose",
+    "kiro-steering": "prose",
+    "user-stated": "blocking",
+    "user-correction": "blocking",
+    "superpowers-spec": "blocking",
+    "project-spec": "blocking",
+  };
+
+  it("classifies every source the contract schema accepts, and no other", () => {
+    const schema = JSON.parse(
+      readFileSync(
+        new URL("../../schema/src/intent-contract.schema.json", import.meta.url),
+        "utf8",
+      ),
+    ) as {
+      properties: {
+        constraints: { items: { properties: { source: { enum: string[] } } } };
+      };
+    };
+    const accepted = schema.properties.constraints.items.properties.source.enum;
+    expect(accepted.length).toBeGreaterThan(0);
+    expect([...accepted].sort()).toEqual(Object.keys(EXPECTED_SOURCE_KIND).sort());
+  });
+
+  it("blocks on a strong match from every source that is not prose, with no advisory mark", () => {
+    const blocking = Object.entries(EXPECTED_SOURCE_KIND)
+      .filter(([, kind]) => kind === "blocking")
+      .map(([source]) => source as IntentContract["constraints"][number]["source"]);
+    expect(blocking).toEqual([
+      "user-stated",
+      "user-correction",
+      "superpowers-spec",
+      "project-spec",
+    ]);
+    for (const source of blocking) {
+      const result = scoreDrift(
+        contract({
+          out_of_scope: [],
+          constraints: [{ source, rule: "Never billing", priority: "critical" }],
+        }),
+        { changedPaths: ["src/billing/x.ts"] },
+      );
+      expect(result.categories.constraint_violation, source).toBe(90);
+      expect(result.action, source).toBe("soft_block");
+      const finding = result.finding_details.find((f) => f.category === "constraint_violation");
+      expect(finding?.strength, source).toBe("strong");
+      expect(finding?.advisory, source).toBeUndefined();
+      expect(finding?.message.startsWith("critical constraint at risk: "), source).toBe(true);
+    }
+  });
+
+  // scoreDrift can be handed a contract that never went through the schema.
+  // A source it does not know is not prose, so it still blocks. The names
+  // below are properties every object inherits: a lookup that did not ask
+  // for an own property would read them as truthy, which is prose.
+  it("treats an unknown or inherited-name source as not prose, so it still blocks", () => {
+    for (const source of [
+      "constructor",
+      "__proto__",
+      "toString",
+      "hasOwnProperty",
+      "valueOf",
+      "README.md",
+      "",
+    ]) {
+      const result = scoreDrift(
+        contract({
+          out_of_scope: [],
+          constraints: [
+            {
+              source: source as IntentContract["constraints"][number]["source"],
+              rule: "Never billing",
+              priority: "critical",
+            },
+          ],
+        }),
+        { changedPaths: ["src/billing/x.ts"] },
+      );
+      const label = JSON.stringify(source);
+      expect(result.categories.constraint_violation, label).toBe(90);
+      expect(result.action, label).toBe("soft_block");
+      const finding = result.finding_details.find((f) => f.category === "constraint_violation");
+      expect(finding?.strength, label).toBe("strong");
+      expect(finding?.advisory, label).toBeUndefined();
+      expect(finding?.message.startsWith("advisory "), label).toBe(false);
+    }
+  });
+
+  // The advisory mark means "a strong match that was capped". A partial
+  // match from a prose source was never going to block, so it keeps the
+  // "possible" wording and carries no mark.
+  it("does not mark a partial prose match advisory", () => {
+    for (const source of Object.entries(EXPECTED_SOURCE_KIND)
+      .filter(([, kind]) => kind === "prose")
+      .map(([name]) => name as IntentContract["constraints"][number]["source"])) {
+      const result = scoreDrift(
+        contract({
+          out_of_scope: [],
+          constraints: [
+            {
+              source,
+              rule: "billing ledger reconciliation",
+              priority: "critical",
+            },
+          ],
+        }),
+        { changedPaths: ["src/billing/x.ts"] },
+      );
+      expect(result.categories.constraint_violation, source).toBe(0);
+      const findings = result.finding_details.filter((f) => f.category === "constraint_violation");
+      expect(findings.length, source).toBe(1);
+      expect(findings[0].strength, source).toBe("partial");
+      expect(findings[0].advisory, source).toBeUndefined();
+      expect(findings[0].message, source).toBe(
+        'possible critical constraint at risk: "billing ledger reconciliation" (matched: billing)',
+      );
+    }
   });
 
   it("derives target tokens only from the input changed paths and signals", () => {
