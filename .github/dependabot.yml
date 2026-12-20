@@ -11,6 +11,13 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - dependencies
+    # @types/node tracks the lowest Node major this package supports. A
+    # newer major's types would let code call APIs the supported runtimes
+    # lack, with no type error, so major bumps are moved by hand.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
     groups:
       dev-dependencies:
         dependency-type: development
