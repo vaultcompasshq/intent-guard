@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ConfigError, loadConfig, parseConfigText } from "../src/config.js";
-import { STATE_DIR } from "../src/state-dir.js";
+import { LEGACY_STATE_DIR, STATE_DIR, resetStateDirNotices } from "../src/state-dir.js";
 
 function projectWithConfig(body: string): string {
   const root = mkdtempSync(join(tmpdir(), "intent-guard-config-"));
@@ -133,5 +133,91 @@ describe("config schema and floors", () => {
     expect(config.drift.thresholds.warn).toBe(40);
     expect(config.drift.thresholds.hard_block).toBe(86);
     expect(config.coach.show_when_score_below).toBe(60);
+  });
+});
+
+const LEGACY_FIXTURE = join(
+  import.meta.dirname,
+  "fixtures",
+  "legacy-conductor-config",
+  "config.yaml",
+);
+
+function projectWithLegacyConfig(body: string): string {
+  const root = mkdtempSync(join(tmpdir(), "intent-guard-config-"));
+  mkdirSync(join(root, LEGACY_STATE_DIR), { recursive: true });
+  writeFileSync(join(root, LEGACY_STATE_DIR, "config.yaml"), body, "utf8");
+  return root;
+}
+
+function messageOf(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (error) {
+    expect(error).toBeInstanceOf(ConfigError);
+    return (error as Error).message;
+  }
+  throw new Error("expected a ConfigError, got none");
+}
+
+describe("the message for keys the schema refuses", () => {
+  it("names the legacy file, every rejected key path, and the fix", () => {
+    resetStateDirNotices();
+    const root = projectWithLegacyConfig(readFileSync(LEGACY_FIXTURE, "utf8"));
+    const file = join(root, LEGACY_STATE_DIR, "config.yaml");
+    const message = messageOf(() => loadConfig(root));
+    expect(message.startsWith(`Invalid ${file}: `)).toBe(true);
+    expect(message).toContain(
+      'unknown keys "integrations.example_product", "integrations.vault_guard".',
+    );
+    expect(message).toContain(
+      '"integrations" accepts only: superpowers, downstream_pipeline.',
+    );
+    expect(message).toMatch(/Fix: if it belongs to another tool, move it out of \.conductor\//);
+    expect(message).toContain("git mv .conductor .intent-guard");
+    expect(message).toContain(".intent-guard/config.yaml");
+  });
+
+  it("lists rejected keys from different blocks in one message, in file order", () => {
+    const message = messageOf(() =>
+      parseConfigText(
+        "enforce: false\ndrift:\n  thresholds:\n    hardblock: 10\nintegrations:\n  example_product: {}\n",
+        "config.yaml",
+      ),
+    );
+    expect(message).toContain(
+      'unknown keys "enforce", "drift.thresholds.hardblock", "integrations.example_product".',
+    );
+    expect(message).toContain("The top level accepts only: version, drift, coach,");
+    expect(message).toContain('"drift.thresholds" accepts only: info, warn,');
+    expect(message).toContain('"integrations" accepts only: superpowers, downstream_pipeline.');
+  });
+
+  it("gives the plain fix for a file at the current path, without the legacy line", () => {
+    const root = projectWithConfig("integrations:\n  example_product: {}\n");
+    const message = messageOf(() => loadConfig(root));
+    expect(message).toContain(join(root, STATE_DIR, "config.yaml"));
+    expect(message).toContain('unknown key "integrations.example_product".');
+    expect(message).toContain("Fix: remove or rename that key");
+    expect(message).not.toContain(".conductor");
+  });
+
+  it("gives the legacy fix for a base-ref read of .conductor/config.yaml", () => {
+    const message = messageOf(() =>
+      parseConfigText(readFileSync(LEGACY_FIXTURE, "utf8"), "main:.conductor/config.yaml"),
+    );
+    expect(message.startsWith("Invalid main:.conductor/config.yaml: ")).toBe(true);
+    expect(message).toContain("git mv .conductor .intent-guard");
+  });
+
+  it("does not change what is accepted: the fixture without the extra keys loads", () => {
+    const config = parseConfigText('version: "1.0"\ndrift:\n  mode: handoff\n', "config.yaml");
+    expect(config.drift.mode).toBe("handoff");
+  });
+
+  it("still reports a wrongly shaped block by its own check, not as unknown keys", () => {
+    expect(() => parseConfigText("integrations: 3\n", "config.yaml")).toThrow(
+      /integrations must be a block, got 3/,
+    );
   });
 });
