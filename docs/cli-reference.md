@@ -1149,7 +1149,7 @@ nothing was judged.
 | Rule | Why |
 |------|-----|
 | drift thresholds are numbers from 0 to 100 | the drift score is capped at 100 and every band is tested with `>=`, so a band above 100 can never be entered and setting one is indistinguishable from turning the gate off |
-| `hard_block_on_critical_constraints` is a boolean | a string `"false"` is truthy, so it used to mean the opposite of what it reads as |
+| `hard_block_on_critical_constraints` is a boolean (deprecated, see below) | a string `"false"` is truthy, so it used to mean the opposite of what it reads as |
 | `drift.mode` is one of `handoff`, `file_write`, `every_turn` | anything else silently did nothing |
 | unknown keys are refused, named by full path | a dropped key is a setting the user believes is in force and is not |
 
@@ -1157,14 +1157,21 @@ These are bounds on what a value may be, not on what a project may decide. A
 team that only wants to block on maximum drift can still set every band to
 100.
 
-`hard_block_on_critical_constraints` is accepted, and checked to be a boolean,
-so existing config files keep loading, but it currently changes nothing: `true`
-and `false` give the same score, the same action and the same exit code. A
-drift score at or above the `hard_block` threshold is a hard block whatever
-the priority of the constraint behind it, and a critical constraint violation
-that scores below that threshold is not raised to one. Whether the setting
-gets an effect or is removed is
-[issue 96](https://github.com/vaultcompasshq/intent-guard/issues/96).
+`hard_block_on_critical_constraints` is **deprecated** as of 1.13.1 and will
+be removed in 2.0 ([issue 96](https://github.com/vaultcompasshq/intent-guard/issues/96)).
+It has no effect: `true` and `false` give the same score, the same action and
+the same exit code. A drift score at or above the `hard_block` threshold is a
+hard block whatever the priority of the constraint behind it, and a critical
+constraint violation that scores below that threshold is not raised to one.
+Through 1.x it is still accepted, and still checked to be a boolean, so
+existing config files keep loading; a file that sets it prints one line on
+**stderr**, once per file per run:
+
+    Intent Guard: drift.hard_block_on_critical_constraints in <file> is deprecated and has no effect: ...
+
+The notice is not a finding, and it changes no JSON output and no exit code.
+Remove the line. To change when a change hard-blocks, set
+`drift.thresholds.hard_block`. `intent-guard init` no longer writes the key.
 
 The path must also be a regular file: a symlinked `config.yaml`, like a
 symlinked contract or a symlinked `.intent-guard` directory, is refused rather

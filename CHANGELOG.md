@@ -11,6 +11,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 - The CI gate pin and the intent-guard devDependency move to intent-guard 1.13.0, and the README Action example pins the v1.13.0 commit, with the README and docs/INVARIANTS.md lines that name it. The conductor, dep-guard and vault-guard pins are unchanged.
 
+### Deprecated
+
+- `drift.hard_block_on_critical_constraints` in `.intent-guard/config.yaml` is deprecated and will be removed in 2.0 (issue 96, owner's ruling 2026-12-19). It never had an effect: `true` and `false` give the same score, action and exit code, because a score at or above `drift.thresholds.hard_block` already hard-blocks. It is still accepted and still checked to be a boolean; a config file that sets it now prints one line on stderr, once per file per run, saying so and pointing at `drift.thresholds.hard_block`. The notice is not a finding and changes no JSON output and no exit code. `intent-guard init` no longer writes the key, and the example config no longer sets it. The `ConductorConfig` field and the `scoreDrift` option keep their types and are marked `@deprecated`.
+
 ## [1.13.0] - 2026-12-18
 
 This is a minor release (1.13.0) under docs/release/stability-policy.md,

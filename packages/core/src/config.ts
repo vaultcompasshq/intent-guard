@@ -32,7 +32,46 @@ export function parseConfigText(text: string, origin: string): ConductorConfig {
       `Invalid ${origin}: ${(error as Error).message.split("\n")[0].trim()}`,
     );
   }
-  return validateConductorConfig(raw, origin);
+  const config = validateConductorConfig(raw, origin);
+  noticeDeprecatedKeys(raw, origin);
+  return config;
+}
+
+const noticedOrigins = new Set<string>();
+
+/** Test seam: the deprecation notice is once per file per process. */
+export function resetConfigNotices(): void {
+  noticedOrigins.clear();
+}
+
+/**
+ * One line on stderr for a config file that sets a deprecated key. Not a
+ * finding, and it changes no output and no exit code, the same way the
+ * notice for a legacy `.conductor/` state directory does not. Once per file
+ * per process, so a pull-request run that reads both the base and the head
+ * config names each file at most once.
+ *
+ * `drift.hard_block_on_critical_constraints` is deprecated as of 1.13.1 and
+ * goes in 2.0 (issue 96): `true` and `false` have always given the same
+ * score, action and exit code, because a score at or above
+ * `drift.thresholds.hard_block` already hard-blocks. Only called after the
+ * file validated, so the value here is a boolean.
+ */
+function noticeDeprecatedKeys(raw: unknown, origin: string): void {
+  if (typeof raw !== "object" || raw === null) return;
+  const drift = (raw as Record<string, unknown>).drift;
+  if (typeof drift !== "object" || drift === null) return;
+  const value = (drift as Record<string, unknown>).hard_block_on_critical_constraints;
+  if (value === undefined || value === null) return;
+  if (noticedOrigins.has(origin)) return;
+  noticedOrigins.add(origin);
+  process.stderr.write(
+    `Intent Guard: drift.hard_block_on_critical_constraints in ${origin} is ` +
+      `deprecated and has no effect: a drift score at or above ` +
+      `drift.thresholds.hard_block already hard-blocks, whatever the constraint's ` +
+      `priority. Remove the line; to change when a change hard-blocks, set ` +
+      `drift.thresholds.hard_block. 2.0 removes the setting.\n`,
+  );
 }
 
 /**
@@ -67,6 +106,13 @@ export function loadConfig(projectRoot: string): ConductorConfig {
   return parseConfigText(readFileSync(path, "utf8"), path);
 }
 
+/**
+ * The config `init` writes. It leaves out the deprecated
+ * `drift.hard_block_on_critical_constraints`, so a new project does not start
+ * with a line that draws a deprecation notice on every command.
+ */
 export function defaultConfigYaml(): string {
-  return stringify(DEFAULT_CONDUCTOR_CONFIG).trim();
+  const { hard_block_on_critical_constraints: _deprecated, ...drift } =
+    DEFAULT_CONDUCTOR_CONFIG.drift;
+  return stringify({ ...DEFAULT_CONDUCTOR_CONFIG, drift }).trim();
 }
