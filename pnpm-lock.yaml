@@ -22,8 +22,8 @@ importers:
         specifier: 0.22.1
         version: 0.22.1
       '@vaultcompass/intent-guard':
-        specifier: 1.13.0
-        version: 1.13.0
+        specifier: 1.13.1
+        version: 1.13.1
       '@vaultcompass/intent-guard-schema':
         specifier: workspace:*
         version: link:packages/schema
@@ -452,18 +452,18 @@ packages:
     engines: {node: '>=22'}
     hasBin: true
 
-  '@vaultcompass/intent-guard-core@1.13.0':
-    resolution: {integrity: sha512-E7fTyhid41vzVI02cVhdfAByx39Qmg+KjXNNJFfM1uTVZdAw208dD7RfGRm3+VDBK7y4/KN+YnW8AbCxm1TrbQ==}
+  '@vaultcompass/intent-guard-core@1.13.1':
+    resolution: {integrity: sha512-l+Lc98Pmw7Y4NDheMWcfyDMYeB7EnePW3bc/jdrGOoYD8PRp+hXGhYFFiIJPBDAGaZwVGhu65PbyuUHhlbIpVw==}
 
-  '@vaultcompass/intent-guard-schema@1.13.0':
-    resolution: {integrity: sha512-9+rBB+khBjSKgV6w/bu4uIzcbRzYZs4yClW7FI6Fsprur1K+uLJH7IA51PbGcIrskQBZznoMPapaJGWdUkZHqg==}
+  '@vaultcompass/intent-guard-schema@1.13.1':
+    resolution: {integrity: sha512-zipbYXukEZIcY/BCVECo2RtV6H+IwuImbvdvcQO/4/WXQU/IXcim/C4m72v3n3U0DeBNkD576/x73STPJGwlDQ==}
 
-  '@vaultcompass/intent-guard-skill@1.13.0':
-    resolution: {integrity: sha512-pM9A6piE1iYIWQOT2fIMX6ife+DJl3m0V86iXMGtOxHEkCe8BAplXc8TS2OaTeJMZwrQdWg9y6X9GNQK2GH4LQ==}
+  '@vaultcompass/intent-guard-skill@1.13.1':
+    resolution: {integrity: sha512-n6bXnRQ//5al8290+EDeccRfcAFpwTRdmTsHkCUF1KfMwDe4dYobha1/aXjFBqssvL1l14EKdsiFjVR20MoDtA==}
     hasBin: true
 
-  '@vaultcompass/intent-guard@1.13.0':
-    resolution: {integrity: sha512-6b8Ub+OxRfXBij4VQGhYW5lZqKVG7RgDaFBVRAAf3vl8kxm6YXMWU7fqyj5TKNjZ6aHdr3FE0YvvnuVGnG74xA==}
+  '@vaultcompass/intent-guard@1.13.1':
+    resolution: {integrity: sha512-LiFmlJ4XKo5yu86rmEpsRuY/X7O25h7qgsdTPIaQhWEsJldwb4mZj22ejPz7uawaNylxjuAjrjtOa7QZuWwcdA==}
     hasBin: true
 
   '@vaultcompass/vault-guard-core@1.15.0':
@@ -941,25 +941,25 @@ snapshots:
       '@vaultcompass/dep-guard-core': 0.22.1
       commander: 12.1.0
 
-  '@vaultcompass/intent-guard-core@1.13.0':
+  '@vaultcompass/intent-guard-core@1.13.1':
     dependencies:
-      '@vaultcompass/intent-guard-schema': 1.13.0
+      '@vaultcompass/intent-guard-schema': 1.13.1
       yaml: 2.9.1
 
-  '@vaultcompass/intent-guard-schema@1.13.0':
+  '@vaultcompass/intent-guard-schema@1.13.1':
     dependencies:
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
 
-  '@vaultcompass/intent-guard-skill@1.13.0':
+  '@vaultcompass/intent-guard-skill@1.13.1':
     dependencies:
-      '@vaultcompass/intent-guard-core': 1.13.0
-      '@vaultcompass/intent-guard-schema': 1.13.0
+      '@vaultcompass/intent-guard-core': 1.13.1
+      '@vaultcompass/intent-guard-schema': 1.13.1
       yaml: 2.9.1
 
-  '@vaultcompass/intent-guard@1.13.0':
+  '@vaultcompass/intent-guard@1.13.1':
     dependencies:
-      '@vaultcompass/intent-guard-skill': 1.13.0
+      '@vaultcompass/intent-guard-skill': 1.13.1
 
   '@vaultcompass/vault-guard-core@1.15.0':
     dependencies:
