@@ -23,12 +23,12 @@ red when one of the version-shape lines is replaced by a commented copy` and
 in that file has its own `goes red when this line is replaced by a commented
 copy` test.
 
-The default is `1.13.0` at `action.yml:41`.
+The default is `1.13.1` at `action.yml:41`.
 
 ## On a pull request, `version` may not pin older than this tag's scanner
 
 `IG_TAG_SCANNER_MAJOR`, `IG_TAG_SCANNER_MINOR` and `IG_TAG_SCANNER_PATCH`
-are `1`, `13` and `0` at `action.yml:257` through `action.yml:259`.
+are `1`, `13` and `1` at `action.yml:257` through `action.yml:259`.
 `IG_TAG_SCANNER` is assembled from those three at `action.yml:260`. The
 comparison that refuses an older pin is `action.yml:299` through
 `action.yml:308`, and the error that names both versions is
@@ -93,7 +93,7 @@ publishing new packages; that same section still records that history,
 naming `IG_TAG_SCANNER` as 1.5.2 on the 1.5.3 tag. The installed
 version is the `version` input default at `action.yml:41`, the scanner
 constant at `action.yml:257` through `action.yml:260`, and the package
-version `1.13.0` in `package.json:4`, `packages/cli/package.json:3`,
+version `1.13.1` in `package.json:4`, `packages/cli/package.json:3`,
 `packages/core/package.json:3`, `packages/schema/package.json:3` and
 `packages/skill/package.json:3`. Whenever a future action-only tag moves
 `action.yml` without a package release, this section goes stale again the
