@@ -17,6 +17,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 - A config file the schema refuses for unknown keys now says, in one message, the file, every unknown key by full path (not only the first), the keys each affected block accepts, and the fix. A refused `.conductor/config.yaml`, the pre-1.3.0 state directory name, also says that Intent Guard read it as its own config and how to resolve that: move it out of `.conductor/` if it belongs to another tool, or remove the keys and `git mv .conductor .intent-guard` if it is Intent Guard's. Found on a repository whose legacy `.conductor/config.yaml` carried integration blocks for other tools. Which files are accepted and the exit code (2) are unchanged.
 
+### Deprecated
+
+- `drift.hard_block_on_critical_constraints` in `.intent-guard/config.yaml` is deprecated and will be removed in 2.0 (issue 96, owner's ruling 2026-12-19). It never had an effect: `true` and `false` give the same score, action and exit code, because a score at or above `drift.thresholds.hard_block` already hard-blocks. It is still accepted and still checked to be a boolean; a config file that sets it now prints one line on stderr, once per file per run, saying so and pointing at `drift.thresholds.hard_block`. The notice is not a finding and changes no JSON output and no exit code. `intent-guard init` no longer writes the key, and the example config no longer sets it. The `ConductorConfig` field and the `scoreDrift` option keep their types and are marked `@deprecated`.
+
 ## [1.13.0] - 2026-12-18
 
 This is a minor release (1.13.0) under docs/release/stability-policy.md,

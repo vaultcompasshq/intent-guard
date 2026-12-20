@@ -16,6 +16,11 @@ export interface ConductorConfig {
   drift: {
     mode: "handoff" | "file_write" | "every_turn";
     thresholds: DriftThresholds;
+    /**
+     * @deprecated since 1.13.1, removed in 2.0 (issue 96). Has no effect:
+     * true and false give the same score, action and exit code. Use
+     * `thresholds.hard_block` to change when a change hard-blocks.
+     */
     hard_block_on_critical_constraints: boolean;
   };
   coach: {

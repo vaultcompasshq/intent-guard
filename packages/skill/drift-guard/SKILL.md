@@ -86,8 +86,9 @@ priority of the constraint behind it.
 
 The thresholds are configurable via `.intent-guard/config.yaml`; see
 `examples/intent-guard.config.example.yaml`. The
-`hard_block_on_critical_constraints` setting in that file is accepted and
-currently changes nothing
+`hard_block_on_critical_constraints` setting is deprecated as of 1.13.1 and
+removed in 2.0: it never changed anything, it is still accepted, and setting
+it prints a one-line notice on stderr
 ([issue 96](https://github.com/vaultcompasshq/intent-guard/issues/96)).
 
 ## When blocked

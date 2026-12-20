@@ -40,6 +40,10 @@ export interface DriftSignals {
 
 export interface ScoreDriftOptions {
   thresholds?: DriftThresholds;
+  /**
+   * @deprecated since 1.13.1, removed in 2.0 (issue 96). Has no effect: a
+   * score at or above `thresholds.hard_block` already hard-blocks.
+   */
   hard_block_on_critical_constraints?: boolean;
 }
 
@@ -482,8 +486,10 @@ export function scoreDrift(
   // No observable effect today: driftActionForScore has already returned
   // "hard_block" for any overall at or above thresholds.hard_block, so neither
   // hard_block_on_critical_constraints nor criticalViolated changes the
-  // result. Kept as it is, and documented as doing nothing, until
-  // https://github.com/vaultcompasshq/intent-guard/issues/96 is ruled on.
+  // result. Issue 96 was ruled on 2026-12-19: the setting is deprecated in
+  // 1.13.1 (a notice when a config file sets it, no change to any verdict)
+  // and removed in 2.0, together with this branch.
+  // https://github.com/vaultcompasshq/intent-guard/issues/96
   if (hardBlockCritical && criticalViolated && overall >= thresholds.hard_block) {
     action = "hard_block";
   }
