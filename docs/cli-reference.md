@@ -1144,7 +1144,12 @@ JSON. A ref that will not resolve exits 2.
 
 Validated on every load, not only by a validate subcommand. A file the schema
 refuses prints one line naming the file and the key, and exits **2**, because
-nothing was judged.
+nothing was judged. For unknown keys that line lists every unknown key in the
+file by full path, the keys each affected block does accept, and the fix. A
+refused `.conductor/config.yaml` (the pre-1.3.0 state directory name, which
+another tool may also have used) gets the fix for that case: move the file
+out of `.conductor/` if it belongs to another tool, or remove the keys and
+`git mv .conductor .intent-guard` if it is Intent Guard's.
 
 | Rule | Why |
 |------|-----|

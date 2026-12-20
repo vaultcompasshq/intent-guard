@@ -67,10 +67,11 @@ describe("scoreDrift coverage threshold", () => {
     );
     expect(result.categories.scope_creep).toBe(0);
     expect(result.action).not.toMatch(/block/);
+    // The scorer raises no scope_creep finding here at all, not even a partial
+    // one. This used to loop over the findings asserting each was not strong,
+    // and the loop never ran (issue 208), so pin the empty list itself.
     const creep = result.finding_details.filter((f) => f.category === "scope_creep");
-    for (const finding of creep) {
-      expect(finding.strength).not.toBe("strong");
-    }
+    expect(creep).toEqual([]);
   });
 
   it("is strong when a 1-token item billing is touched by src/billing/x.ts", () => {
@@ -132,12 +133,12 @@ describe("scoreDrift coverage threshold", () => {
       { changedPaths: ["packages/core/x.ts"] },
     );
     expect(result.categories.constraint_violation).toBe(0);
+    // No constraint_violation finding at all, not even a partial one. A loop
+    // asserting each finding was not strong never ran (issue 208).
     const findings = result.finding_details.filter(
       (f) => f.category === "constraint_violation",
     );
-    for (const finding of findings) {
-      expect(finding.strength).not.toBe("strong");
-    }
+    expect(findings).toEqual([]);
   });
 
   it("does not go strong for a design-system-tokens constraint against tokens.ts", () => {
@@ -155,12 +156,12 @@ describe("scoreDrift coverage threshold", () => {
       { changedPaths: ["src/design-system/tokens.ts"] },
     );
     expect(result.categories.constraint_violation).toBe(0);
+    // No constraint_violation finding at all, not even a partial one. A loop
+    // asserting each finding was not strong never ran (issue 208).
     const findings = result.finding_details.filter(
       (f) => f.category === "constraint_violation",
     );
-    for (const finding of findings) {
-      expect(finding.strength).not.toBe("strong");
-    }
+    expect(findings).toEqual([]);
   });
 
   it("matches slash-joined path fragments by consecutive whole segments", () => {
@@ -214,26 +215,34 @@ describe("scoreDrift coverage threshold", () => {
     );
   });
 
-  it("records a partial constraint as advisory and does not set constraintViolation", () => {
+  // This test used to give a CLAUDE.md rule an input that produced no finding
+  // at all, so the assertions inside its loop never ran (issue 208). Prose
+  // sources are covered by "does not mark a partial prose match advisory"
+  // below; this one now covers the other half: a partial match on a source
+  // that does block on a strong match still only records a finding.
+  it("records a partial constraint on a blocking source as a finding only, and does not set constraintViolation", () => {
     const result = scoreDrift(
       contract({
         out_of_scope: [],
         constraints: [
           {
-            source: "CLAUDE.md",
-            rule: "Do not rewrite customer portal notes and export cleanup",
+            source: "user-stated",
+            rule: "billing ledger reconciliation",
             priority: "critical",
           },
         ],
       }),
-      { changedPaths: ["docs/notes.md"] },
+      { changedPaths: ["src/billing/x.ts"] },
     );
     expect(result.categories.constraint_violation).toBe(0);
-    const advisory = result.finding_details.filter((f) => f.category === "constraint_violation");
-    for (const finding of advisory) {
-      expect(finding.strength).toBe("partial");
-      expect(finding.message).toMatch(/^possible /);
-    }
+    expect(result.action).toBe("proceed");
+    const findings = result.finding_details.filter((f) => f.category === "constraint_violation");
+    expect(findings.length).toBe(1);
+    expect(findings[0].strength).toBe("partial");
+    expect(findings[0].advisory).toBeUndefined();
+    expect(findings[0].message).toBe(
+      'possible critical constraint at risk: "billing ledger reconciliation" (matched: billing)',
+    );
   });
 
   it("sets constraintViolation only on a strong frozen-contract constraint", () => {
