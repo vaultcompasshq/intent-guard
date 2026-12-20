@@ -11,6 +11,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 - The CI gate pin and the intent-guard devDependency move to intent-guard 1.13.0, and the README Action example pins the v1.13.0 commit, with the README and docs/INVARIANTS.md lines that name it. The conductor, dep-guard and vault-guard pins are unchanged.
 
+- Four match-strength tests asserted inside a loop over a findings list that was empty, so those assertions never ran (issue 208). The partial-constraint test now uses an input with a real partial finding on a blocking source (`user-stated`) and pins it exactly; the three "not strong" tests now pin the empty list itself. A sweep of the other core tests for the same shape found no other loop over a list that is empty. No source change.
+
 ## [1.13.0] - 2026-12-18
 
 This is a minor release (1.13.0) under docs/release/stability-policy.md,
