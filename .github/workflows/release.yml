@@ -342,7 +342,7 @@ jobs:
       # a publish that did not happen.
       - name: Create GitHub Release
         if: needs.prepare.outputs.action_only == 'false'
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           generate_release_notes: true
           body: |
@@ -354,7 +354,7 @@ jobs:
       # That answer is a scanner version that did not move with it.
       - name: Create GitHub Release (action-only)
         if: needs.prepare.outputs.action_only == 'true'
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           generate_release_notes: true
           body: |
