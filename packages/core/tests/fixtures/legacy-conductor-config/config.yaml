@@ -1,0 +1,11 @@
+# A config file in the shape found on a real repository: a legacy
+# .conductor/config.yaml written for other tools, with integration blocks
+# the Intent Guard schema does not name. Names here are generic.
+version: "1.0"
+drift:
+  mode: handoff
+integrations:
+  example_product:
+    enabled: true
+  vault_guard:
+    enabled: true

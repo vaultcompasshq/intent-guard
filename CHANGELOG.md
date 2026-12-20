@@ -11,6 +11,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 - The CI gate pin and the intent-guard devDependency move to intent-guard 1.13.0, and the README Action example pins the v1.13.0 commit, with the README and docs/INVARIANTS.md lines that name it. The conductor, dep-guard and vault-guard pins are unchanged.
 
+### Fixed
+
+- A config file the schema refuses for unknown keys now says, in one message, the file, every unknown key by full path (not only the first), the keys each affected block accepts, and the fix. A refused `.conductor/config.yaml`, the pre-1.3.0 state directory name, also says that Intent Guard read it as its own config and how to resolve that: move it out of `.conductor/` if it belongs to another tool, or remove the keys and `git mv .conductor .intent-guard` if it is Intent Guard's. Found on a repository whose legacy `.conductor/config.yaml` carried integration blocks for other tools. Which files are accepted and the exit code (2) are unchanged.
+
 ## [1.13.0] - 2026-12-18
 
 This is a minor release (1.13.0) under docs/release/stability-policy.md,
