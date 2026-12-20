@@ -7,6 +7,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- The CI gate pin and the intent-guard devDependency move to intent-guard 1.13.1, and the README Action example pins the v1.13.1 commit. The conductor, dep-guard and vault-guard pins are unchanged.
+
 ## [1.13.1] - 2026-12-20
 
 This is a patch release (1.13.1) under docs/release/stability-policy.md.

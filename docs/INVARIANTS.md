@@ -84,8 +84,8 @@ is written at `action.yml:596`.
 
 ## The action tag and the installed package can be different numbers
 
-They are not right now: `README.md:234` pins `vaultcompasshq/intent-guard@v1.13.0`,
-and `README.md:240` through `README.md:241` say that tag installs `@vaultcompass/intent-guard@1.13.0`,
+They are not right now: `README.md:234` pins `vaultcompasshq/intent-guard@v1.13.1`,
+and `README.md:240` through `README.md:241` say that tag installs `@vaultcompass/intent-guard@1.13.1`,
 because this release moved the action tag and the packages together. They
 diverged briefly at 1.5.3, an action-only tag documented under the
 CHANGELOG heading `[1.5.3] - 2026-09-20` that moved the workflow file without
