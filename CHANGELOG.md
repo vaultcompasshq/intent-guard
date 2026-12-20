@@ -7,6 +7,28 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.13.1] - 2026-12-20
+
+This is a patch release (1.13.1) under docs/release/stability-policy.md.
+Nothing changes what blocks: every change that passed on 1.13.0 passes,
+every change that blocked still blocks, with the same exit code. No JSON
+output changes shape, the contract schema does not change, and every
+config file that was accepted is still accepted. What a user can see:
+a config file refused for unknown keys now gets one message naming every
+unknown key and the fix (still exit 2); a config file that sets
+`drift.hard_block_on_critical_constraints` gets one deprecation notice on
+stderr, once per file per run; and `intent-guard init` no longer writes
+that key. The rest of the release is tests and the 1.13.0 pin follow-up.
+
+On the deprecation and the stability policy: the policy says a deprecated
+flag or command gets one minor release with warnings, then removal in the
+next major. This deprecation starts warning in a patch, 1.13.1, rather
+than at the start of a minor. The key is not removed before 2.0, and every
+release from 1.13.1 until then carries the warning, so it still warns for
+at least one minor release line before removal. Upgrading from 1.13.0
+needs no change; to silence the notice, delete the key, which never had an
+effect.
+
 ### Changed
 
 - The CI gate pin and the intent-guard devDependency move to intent-guard 1.13.0, and the README Action example pins the v1.13.0 commit, with the README and docs/INVARIANTS.md lines that name it. The conductor, dep-guard and vault-guard pins are unchanged.
