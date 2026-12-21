@@ -32,7 +32,7 @@ importers:
         version: 1.15.4
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.19.21)(vite@7.3.7(@types/node@22.19.21)(yaml@2.9.1))
+        version: 5.1.2(@types/node@22.20.8)(vite@7.3.7(@types/node@22.20.8)(yaml@2.9.1))
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -44,14 +44,14 @@ importers:
         version: link:../skill
     devDependencies:
       '@types/node':
-        specifier: ^22.10.5
-        version: 22.19.21
+        specifier: ^22.20.8
+        version: 22.20.8
       typescript:
         specifier: ^5.7.3
         version: 5.9.3
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.19.21)(vite@7.3.7(@types/node@22.19.21)(yaml@2.9.1))
+        version: 5.1.2(@types/node@22.20.8)(vite@7.3.7(@types/node@22.20.8)(yaml@2.9.1))
 
   packages/core:
     dependencies:
@@ -63,14 +63,14 @@ importers:
         version: 2.9.1
     devDependencies:
       '@types/node':
-        specifier: ^22.10.5
-        version: 22.19.21
+        specifier: ^22.20.8
+        version: 22.20.8
       typescript:
         specifier: ^5.7.3
         version: 5.9.3
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.19.21)(vite@7.3.7(@types/node@22.19.21)(yaml@2.9.1))
+        version: 5.1.2(@types/node@22.20.8)(vite@7.3.7(@types/node@22.20.8)(yaml@2.9.1))
 
   packages/schema:
     dependencies:
@@ -86,7 +86,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.19.21)(vite@7.3.7(@types/node@22.19.21)(yaml@2.9.1))
+        version: 5.1.2(@types/node@22.20.8)(vite@7.3.7(@types/node@22.20.8)(yaml@2.9.1))
 
   packages/skill:
     dependencies:
@@ -101,14 +101,14 @@ importers:
         version: 2.9.1
     devDependencies:
       '@types/node':
-        specifier: ^22.10.5
-        version: 22.19.21
+        specifier: ^22.20.8
+        version: 22.20.8
       typescript:
         specifier: ^5.7.3
         version: 5.9.3
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.19.21)(vite@7.3.7(@types/node@22.19.21)(yaml@2.9.1))
+        version: 5.1.2(@types/node@22.20.8)(vite@7.3.7(@types/node@22.20.8)(yaml@2.9.1))
 
 packages:
 
@@ -435,8 +435,8 @@ packages:
   '@types/estree@1.0.9':
     resolution: {integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==}
 
-  '@types/node@22.19.21':
-    resolution: {integrity: sha512-VMeFBSCKQKmm2swI2kW51SFusDqekC6q9trBCvJ/JliDchFSuoYYKN7yVNjPthP1HKZcx3U1gI/wTcEBjEFKTA==}
+  '@types/node@22.20.8':
+    resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
   '@vaultcompass/conductor@1.3.1':
     resolution: {integrity: sha512-S14cUJVZLluj3I2zBrDf1uyalFXJ0Gp7lJBo4hLcCVVr/bz0ivsm3CJlN0+bqsFDCXUZXrvfjLFI+kGL3WI6Cg==}
@@ -921,7 +921,7 @@ snapshots:
 
   '@types/estree@1.0.9': {}
 
-  '@types/node@22.19.21':
+  '@types/node@22.20.8':
     dependencies:
       undici-types: 6.21.0
 
@@ -978,14 +978,14 @@ snapshots:
       chalk: 4.1.2
       commander: 12.1.0
 
-  '@vitest/mocker@5.1.2(vite@7.3.7(@types/node@22.19.21)(yaml@2.9.1))':
+  '@vitest/mocker@5.1.2(vite@7.3.7(@types/node@22.20.8)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
       magic-string: 1.4.5
     optionalDependencies:
-      vite: 7.3.7(@types/node@22.19.21)(yaml@2.9.1)
+      vite: 7.3.7(@types/node@22.20.8)(yaml@2.9.1)
 
   '@vitest/spy@5.1.2': {}
 
@@ -1158,7 +1158,7 @@ snapshots:
 
   undici-types@6.21.0: {}
 
-  vite@7.3.7(@types/node@22.19.21)(yaml@2.9.1):
+  vite@7.3.7(@types/node@22.20.8)(yaml@2.9.1):
     dependencies:
       esbuild: 0.28.2
       fdir: 6.5.0(picomatch@4.0.7)
@@ -1167,14 +1167,14 @@ snapshots:
       rollup: 4.64.10
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 22.19.21
+      '@types/node': 22.20.8
       fsevents: 2.3.3
       yaml: 2.9.1
 
-  vitest@5.1.2(@types/node@22.19.21)(vite@7.3.7(@types/node@22.19.21)(yaml@2.9.1)):
+  vitest@5.1.2(@types/node@22.20.8)(vite@7.3.7(@types/node@22.20.8)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@7.3.7(@types/node@22.19.21)(yaml@2.9.1))
+      '@vitest/mocker': 5.1.2(vite@7.3.7(@types/node@22.20.8)(yaml@2.9.1))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -1185,10 +1185,10 @@ snapshots:
       tinybench: 6.2.5
       tinyexec: 1.3.1
       tinyglobby: 0.2.17
-      vite: 7.3.7(@types/node@22.19.21)(yaml@2.9.1)
+      vite: 7.3.7(@types/node@22.20.8)(yaml@2.9.1)
       why-is-node-running: 3.2.1
     optionalDependencies:
-      '@types/node': 22.19.21
+      '@types/node': 22.20.8
     transitivePeerDependencies:
       - msw
 
