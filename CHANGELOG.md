@@ -9,7 +9,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
-- The CI gate pin and the intent-guard devDependency move to intent-guard 1.13.1, and the README Action example pins the v1.13.1 commit. The conductor, dep-guard and vault-guard pins are unchanged.
+- The CI gate pin and the intent-guard devDependency move to intent-guard 1.13.1, and the README Action example pins the v1.13.1 commit.
+- The guardrails job in CI runs the conductor Action at v1.3.1 (from v1.2.0), and the other family devDependencies move to what that release defaults to: conductor 1.3.1, dep-guard 0.23.1 and vault-guard 1.15.4. Nothing shipped in the package changes.
 
 ## [1.13.1] - 2026-12-20
 
