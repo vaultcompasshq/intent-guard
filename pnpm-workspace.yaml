@@ -14,7 +14,9 @@ overrides:
   postcss: ">=8.5.18"
   # vitest 4 accepts vite 6, 7 or 8 and pnpm keeps whatever it already
   # resolved, so without this floor the lockfile stays on a vulnerable 7.3.x.
-  vite: "^7.3.7"
+  # Raising the floor alone did not move a resolved 7.3.7; pinning 7.3.8
+  # once, then restoring the range, did (2026-12-22, GHSA-p4f5-76q4-ffq7).
+  vite: "^7.3.8"
 
 # Dependency build scripts run only for packages named here. The list is
 # empty: esbuild ships an optional platform package, and the test suite
