@@ -2,6 +2,7 @@
 import {
   buildConductorReport,
   renderConductorReportMarkdown,
+  withWeakeningNotes,
 } from "@vaultcompass/intent-guard-core";
 import { collectChangedPaths } from "./changed-paths.js";
 import {
@@ -12,6 +13,7 @@ import {
   printUsage,
   printVersion,
 } from "./usage.js";
+import { weakeningNotes } from "./weakening-notes.js";
 
 const USAGE = `Usage: intent-guard report [flags]
 
@@ -170,6 +172,13 @@ const report = buildConductorReport(args.projectRoot, {
     userMessage: args.userMessage || undefined,
   },
 });
+
+// Added after the verdict, so a note cannot change it. The clock is this
+// run's own.
+report.gate = withWeakeningNotes(
+  report.gate,
+  weakeningNotes(args.projectRoot, args.base, new Date()),
+);
 
 if (args.json) {
   console.log(JSON.stringify(report));

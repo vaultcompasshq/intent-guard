@@ -934,6 +934,102 @@ Notes:
   comparison (`--previous-contract`) scores drift but does not re-check the
   budget.
 
+### Check-weakening notes
+
+With `--base <ref>`, `intent-guard check` and `intent-guard report` also read
+the lines the change adds since the merge base and note the ones that make the
+repository's own checks check less. **These are notes only.** Each is one
+entry in the JSON `warnings` array, one `warning:` line under the verdict of
+`check`, and one line in the "Gate warnings" section of `report`. None changes
+the status or the exit code, none is a finding (so none has a fingerprint),
+and no flag, config key or threshold turns them on, off or into a block.
+
+```
+  warning: check-weakening/test-skipped-or-focused: ".skip" added at `src/sum.test.ts` line 6, no waiver. Note only, does not block.
+```
+
+A run with no `--base` has no such lines: `--staged` and `--paths` alone say
+which files changed, not what the change is measured against. The notes need
+no contract, so they also appear on a run that skipped or blocked for want of
+one.
+
+| Note | Files | Reported in an added line |
+|------|-------|---------------------------|
+| `check-weakening/test-skipped-or-focused` | JavaScript and TypeScript test files | `.skip`, `.only`, `.todo` or `.fixme` on a chain that starts at `it`, `test`, `describe`, `suite`, `context` or `specify`; `xit`; `xdescribe` |
+| | Python test files | `pytest.mark.skip`, `pytest.mark.skipif`, `pytest.mark.xfail`; the decorators `@skip`, `@skipIf` and `@skipUnless`, with or without `unittest.` |
+| `check-weakening/suppression-added` | JavaScript and TypeScript | `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, `eslint-disable-line` or `eslint-disable-next-line` at the start of a comment; `as any` in code |
+| | Python | `noqa` (also after `ruff:` or `flake8:`) or `type: ignore` at the start of a comment |
+| | Go | `nolint` at the start of a comment |
+| `check-weakening/more-not-listed` | | not a detection: how many notes past the first 50 were left out, by rule |
+| `check-weakening/not-checked` | | not a detection: git could not produce the diff, so nothing was looked for |
+
+JavaScript and TypeScript means `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`,
+`.mts` and `.cts`; Python means `.py` and `.pyi`; Go means `.go`. A JavaScript
+or TypeScript test file is one named `*.test.*`, `*.spec.*` or `*.cy.*`, or
+anywhere under a directory named `__tests__`, `test`, `tests` or `e2e`. A
+Python test file is `test_*.py`, `*_test.py` or `conftest.py`, or anywhere
+under a directory named `test` or `tests`.
+
+A `@ts-expect-error` in a test that asserts a type error is noted like any
+other. A line that was removed from and added to the same file, unchanged
+apart from its indent, was moved and is not noted. A renamed file is compared
+with the file it was renamed from.
+
+#### The waiver comment
+
+A deliberate shortcut can say what will undo it and by when, in a comment on
+the same line or on a comment-only line directly above:
+
+```ts
+// guard-waiver: until 2027-01-20, restore after #412
+it.skip("adds negative numbers", () => {
+```
+
+All three parts are required: a real calendar date after `until`, an action in
+words, and an issue reference (`#` and a number) after the action. The note
+then says one of:
+
+- `no waiver`
+- `malformed waiver, missing: date, action, issue`, naming only the parts that
+  are missing
+- `waived until 2027-01-20, issue #412`
+- `waiver past its date 2027-01-20, issue #412`; a waiver is good through its
+  date, in UTC
+- `waiver date 2027-06-01 is more than 30 days ahead, issue #412`
+
+The waiver has no effect beyond the wording. The date is compared with the
+clock of the machine running the gate, never with a commit date or an
+environment variable. The action is not printed. Whether it is a real plan,
+whether the issue exists, and whether a waiver has been renewed before are not
+checked.
+
+#### Known limits
+
+Each line is read on its own, without the lines before it. Noted wrongly:
+
+- a line inside a multi-line string, such as a code sample in a template
+  literal or a docstring;
+- an edited line that already had the skip or the suppression, because the
+  edited line is an added line;
+- a comment that opens with the name of a suppression in order to talk about
+  it;
+- a conditional skip that is right for the platform (`skipif`, or Playwright's
+  `test.skip(condition)`).
+
+Missed:
+
+- `fit`, `fdescribe`, `xtest`, `.skipIf`, `.runIf`, `{ skip: true }`,
+  `this.skip()`, `t.skip()`, `it["skip"]`, a chain broken over lines, a test
+  function under another name, `pytest.skip()`, `unittest.expectedFailure`,
+  and Go's `t.Skip()`;
+- `@ts-nocheck`, `<any>x`, `: any`, `biome-ignore`, `pyright: ignore`, and any
+  language not listed above;
+- code inside a template literal's `${}`, and anything past the first 2000
+  characters of a line after its indent;
+- a suppression removed from one place in a file and added, word for word, to
+  another place in the same file, which reads as a move;
+- a waiver past its date on a line this change does not add.
+
 ## Finding fingerprints
 
 Every finding Intent Guard emits in JSON carries a `fingerprint`: a deterministic

@@ -7,6 +7,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- `check --base` and `report --base` note added lines that weaken the repository's own checks. Notes only: each one is an entry in the existing `warnings` array (and a `warning:` line in text), and none changes the status or the exit code. No flag or config key turns them on, off or into a block. `check-weakening/test-skipped-or-focused` covers `.skip`, `.only`, `.todo`, `.fixme`, `xit` and `xdescribe` in JavaScript and TypeScript test files, and the pytest skip, skipif and xfail markers and unittest skip decorators in Python test files. `check-weakening/suppression-added` covers `@ts-ignore`, `@ts-expect-error`, `as any`, `eslint-disable`, `noqa`, `type: ignore` and `nolint`. Each note says whether the line carries a `guard-waiver: until YYYY-MM-DD, <action> #<issue>` comment and whether that waiver is malformed, past its date or more than 30 days ahead. A line that was only moved within its file is not noted. A run with no `--base` is unchanged. What is matched and what is known to be missed or noted wrongly is in [the reference](./docs/cli-reference.md#check-weakening-notes).
+
 ### Changed
 
 - The CI gate pin and the intent-guard devDependency move to intent-guard 1.13.1, and the README Action example pins the v1.13.1 commit.

@@ -9,6 +9,7 @@ import {
   readArchivedContract,
   readArchivedContractAtRef,
   readContract,
+  withWeakeningNotes,
 } from "@vaultcompass/intent-guard-core";
 import { collectChangedPaths } from "./changed-paths.js";
 import {
@@ -19,6 +20,7 @@ import {
   printUsage,
   printVersion,
 } from "./usage.js";
+import { weakeningNotes } from "./weakening-notes.js";
 
 const USAGE = `Usage: intent-guard check [flags]
 
@@ -188,7 +190,7 @@ const changedPaths = collectChangedPaths({
   base: args.base,
 });
 
-const result = checkGate(args.projectRoot, {
+const verdict = checkGate(args.projectRoot, {
   requireFrozen: args.requireFrozen,
   ...(args.trustBase ? { trustBase: args.trustBase } : {}),
   ...(args.base ? { base: args.base } : {}),
@@ -198,6 +200,13 @@ const result = checkGate(args.projectRoot, {
     userMessage: args.userMessage || undefined,
   },
 });
+
+// Added after the verdict, so a note cannot change it. The clock is this
+// run's own.
+const result = withWeakeningNotes(
+  verdict,
+  weakeningNotes(args.projectRoot, args.base, new Date()),
+);
 
 const crossSession =
   args.previousContract

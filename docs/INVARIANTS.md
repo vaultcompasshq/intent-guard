@@ -189,8 +189,8 @@ every git child process the packages spawn: `GIT_NO_REPLACE_OBJECTS=1`, and
 `core.useReplaceRefs=false` appended to the caller's `GIT_CONFIG_COUNT`
 entries, so repository config cannot turn replace refs back on. No git
 argument changes. It is passed as `env` at every `git` spawn in
-`packages/skill/src/changed-paths.ts`, `packages/skill/src/freeze-cli.ts`,
-`packages/core/src/trust-base.ts` and `packages/core/src/hook.ts`. A git older
+`packages/skill/src/changed-paths.ts`, `packages/skill/src/weakening-notes.ts`,
+`packages/skill/src/freeze-cli.ts`, `packages/core/src/trust-base.ts` and `packages/core/src/hook.ts`. A git older
 than 2.31 ignores `GIT_CONFIG_COUNT`. On git 2.31 or newer, replace refs are
 disabled for every git call the tool makes; on an older git only the first
 variable applies, which repository configuration can override, so git 2.31 or
@@ -1355,8 +1355,8 @@ and `packages/core/src/gate.ts:288`), which names both the current and the
 legacy contract path the gate searches. No other result carries
 `skipReason`. `check` prints `Intent Guard gate: skipped, no contract to
 check against` with no check mark, never the ok line, whenever
-`skipReason` is set (`packages/skill/src/check-cli.ts:282`,
-`packages/skill/src/check-cli.ts:284`). `report` prints `Status: ok` and
+`skipReason` is set (`packages/skill/src/check-cli.ts:297`,
+`packages/skill/src/check-cli.ts:299`). `report` prints `Status: ok` and
 then `Skipped:` with the reason (`packages/core/src/report.ts:260`), and
 `report --json` carries it as `gate.skipReason`. With a contract present,
 frozen or not, nothing changed: status `ok` or `blocked` as before, the
@@ -1538,6 +1538,67 @@ process (root, or a file system that ignores the mode). Mutations run on
 2026-11-07: localizing before the write turns the two read-only core tests
 red; dropping the restore after a failed localize turns the two restore
 tests red.
+
+## Check-weakening notes never reach the verdict
+
+`check` and `report` settle the gate result first and then add the notes to
+its `warnings` with `withWeakeningNotes`
+(`packages/core/src/check-weakening.ts:550`, called at
+`packages/skill/src/check-cli.ts:206` and
+`packages/skill/src/report-cli.ts:178`), which copies every other field as it
+is. The family reads no config key and no flag. It runs only with `--base`;
+without one `weakeningNotes` returns nothing
+(`packages/skill/src/weakening-notes.ts:70`). A diff git cannot produce is the
+one note `check-weakening/not-checked`, never an exit code
+(`packages/skill/src/weakening-notes.ts:77`). Pinned in
+`packages/skill/tests/check-weakening.test.ts` by `adds one warning and leaves
+status, exit code and every other field alone`, `does not let any number of
+notes change the exit code of check or report`, `prints the note on a warning
+line, on a passing and on a blocked run`, `needs no contract: the notes sit
+beside the skip reason, or the missing-contract block`, `is silent with no
+--base: --staged and --paths have no diff against a base` and `says it did not
+check when the diff cannot be read`.
+
+Only added lines are reported, by the counts in each hunk header
+(`packages/core/src/check-weakening.ts:335`), so added text shaped like a
+header stays text. The diff is asked for with `--text`, `--no-textconv` and
+`--no-ext-diff` (`packages/skill/src/weakening-notes.ts:39` through `:41`), so
+a `.gitattributes` in the change cannot leave its own files out. Pinned in
+`packages/core/tests/check-weakening.test.ts` by `does not report an unchanged
+or a removed line`, `does not report a line moved or reindented within the
+file` and `is not misled by added text that looks like a diff header`, and in
+the skill tests by `reads a file the change marks as binary or gives a diff
+driver` and `does not report the skips already in a renamed test file`.
+
+A waiver's date is compared with the `Date` the caller hands in
+(`packages/core/src/check-weakening.ts:485`), and both callers hand in
+`new Date()`. Pinned by `is good through its date and past it the day after,
+by the clock it is given` and, with a 2020 commit date and `SOURCE_DATE_EPOCH`
+set, by `judges a waiver by the clock, not by a commit date or an environment
+variable`.
+
+A note is printable ASCII. It holds the rule, a token from a fixed list, the
+file name through `inertPath` (`packages/core/src/check-weakening.ts:504`),
+the line number, and a waiver's date and issue number; never the line and
+never the waiver's action. No other text this gate prints goes through
+`inertPath`. Pinned by `prints a hostile file name as inert ASCII`, `bounds a
+long file name`, `never prints the line or the waiver's action text` and
+`prints a hostile file name from git as one inert ASCII line`. At most 2000
+characters of a line are matched (`packages/core/src/check-weakening.ts:72`),
+pinned by `reads only the first part of a very long line, after its indent`,
+and hostile lines are bounded in time by the `finishes quickly` tests.
+
+Mutations run on 2026-12-23, one at a time: reporting unchanged lines too
+turns 1 red; dropping the test-file condition 1; dropping `.todo` 1; dropping
+`nolint` 2; reading a malformed waiver as good 8; the commit date as the clock
+1; `SOURCE_DATE_EPOCH` as the clock 1; a note setting the exit code 3;
+printing the raw file name 2; dropping the line bound 1; reporting moved lines
+2; dropping `--text` 1; dropping `--no-textconv` and `--no-ext-diff` 1;
+`--no-renames` 1.
+
+What the detectors match is pinned against hand-written lines only. That says
+the code does what its author meant, not that the detection is right on real
+changes; the known limits are in `docs/cli-reference.md`.
 
 ## Eleven text scanners are linear and match the patterns they replaced
 
