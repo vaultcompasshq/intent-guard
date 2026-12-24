@@ -139,6 +139,12 @@ export {
   type MatchThresholds,
 } from "./tokenize.js";
 export {
+  WEAKENING_EXTENSIONS,
+  WEAKENING_NOT_CHECKED_NOTE,
+  checkWeakeningNotes,
+  withWeakeningNotes,
+} from "./check-weakening.js";
+export {
   checkGate,
   NO_CONTRACT_SKIP_REASON,
   type GateResult,
