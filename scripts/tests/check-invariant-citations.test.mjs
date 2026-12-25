@@ -711,3 +711,10 @@ describe('a title after "FILE by"', () => {
     ]);
   });
 });
+
+describe('docs/INVARIANTS.md', () => {
+  it('cites no line, no missing symbol or key path, and no missing test name', () => {
+    const text = readFileSync(path.join(ROOT, DOC), 'utf8');
+    expect(allFindings(text, citationSources(ROOT))).toEqual([]);
+  });
+});
