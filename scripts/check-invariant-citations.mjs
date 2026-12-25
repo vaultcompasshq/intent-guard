@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Checks three things about docs/INVARIANTS.md: every cited symbol
-// (FILE#name) is a top-level declaration in that file, or for action.yml a
-// key path in it; every cited test title exists in the cited file; and, while
-// line citations are still read, every cited line or range into a source file
-// lies inside that file. A source file is a .ts file under packages/*/src/,
-// packages/*/tests/ or examples/, a .mjs file under scripts/, a .sh file under
-// integrations/hooks/, a workflow under .github/workflows/, a .yml.sample
-// under integrations/github-actions/, or action.yml.
+// Checks three things about the citations in docs/INVARIANTS.md that are
+// written in the forms below: a cited symbol (FILE#name) is a top-level
+// declaration in that file, or for a YAML file a key path in it; a cited test
+// title exists in the cited file; and, while line citations are still read, a
+// cited line or range into a source file lies inside that file. A source file
+// is a .ts file under packages/*/src/, packages/*/tests/ or examples/, a .mjs
+// file under scripts/, a .sh file under integrations/hooks/, a workflow under
+// .github/workflows/, a .yml.sample under integrations/github-actions/, or
+// action.yml.
 //
 // A symbol citation is FILE#name for a top-level function, const, let, var,
 // class, type, interface, enum or namespace, or FILE#Class.member for a
@@ -19,24 +20,36 @@
 // Once LINE_CITATIONS_REFUSED is true, a FILE:LINE citation into a source
 // file fails outright, because a line that exists is not evidence that it is
 // the code the sentence is about. So does one into any other file (README.md,
-// package.json, a path cut to its last segment), and a bare `:82` in
-// backticks.
+// package.json, a path cut to its last segment), one with the number outside
+// the backticks of its path, and a bare `:82` in backticks. FILE#name fails
+// too when FILE is not a source file written from the repository root. Both
+// rules know a file by the extensions in ANY_FILE.
 //
 // A range is "10-12", "10 to 12" or "10 through 12", and a number that
 // continues a citation is checked against the same file. A title in
 // parentheses after a line must be the exact title of a runnable it or test
 // that contains that line. A title with no line, before the file ("t" in
-// FILE, "t", also in FILE, "t" in the same file) must be a runnable it or
-// test; after the file (FILE ("t"), FILE's "t") it may also be a runnable
-// describe. Every name in a list is checked. The file may be written in
-// backticks; the title may not. A citation form this check cannot read fails.
-// Two forms pass unread: a backtick title that is not directly beside its
-// file, since prose here puts code in backticks too, and the names after the
-// twentieth in one list.
+// FILE, "t", in FILE, "t", also in FILE, "t" in the same file) must be a
+// runnable it or test; after the file (FILE ("t"), FILE's "t") it may also be
+// a runnable describe. The first twenty names in a list are checked. The file
+// may be written in backticks; the title may not.
 //
-// Passing means the cited symbols, key paths and titles exist. Whether the
-// cited code or test is what the claim beside it is about is read when the
-// citation is written or changed; this check does not judge it.
+// This is a set of patterns over prose, not a parser. The forms named above
+// are checked or refused, and so are the malformed ones the patterns below
+// name; any other wording can pass unread. Known examples are a backtick title
+// that is not directly beside its file, since prose here puts code in
+// backticks too, and the names after the twentieth in one list. Write one of
+// the forms above.
+//
+// Membership is not checked for a describe-block citation: FILE (describe
+// block "group", "title") shows that both titles exist in the file, not that
+// the test is inside the group. The shell reader goes line by line, so FOO=1
+// cmd at column zero, which sets FOO for that one command, counts as a
+// declaration of FOO.
+//
+// Passing means the names and titles this check read exist. Whether one is
+// the right one for the claim beside it is read when the citation is written
+// or changed; this check does not judge it.
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,8 +81,13 @@ const PROSE_LINE = new RegExp(
 );
 // FILE:LINE into anything SOURCE_PATH does not match: README.md:249,
 // package.json:11, or a source file cut to its last segment, gate.ts:117.
-const OTHER_LINE =
-  /(?<![\w./:-])([\w./-]*[\w-]\.(?:ts|mjs|js|sh|yml|yaml|json|md)(?:\.sample)?):\d+(?:-\d+)?/g;
+const ANY_FILE = String.raw`[\w./-]*[\w-]\.(?:ts|mjs|js|sh|yml|yaml|json|md)(?:\.sample)?`;
+const OTHER_LINE = new RegExp(String.raw`(?<![\w./:-])(${ANY_FILE}):\d+(?:-\d+)?`, 'g');
+// The same for FILE#name: gate.ts#checkGate, README.md#usage. The symbol
+// cannot be looked up, so it is refused rather than passed unread.
+const OTHER_SYMBOL = new RegExp(String.raw`(?<![\w./:-])(${ANY_FILE})#${SYMBOL_NAME}`, 'g');
+// A line number outside the backticks around its path, for any file.
+const LINE_AFTER_BACKTICK = new RegExp('`' + ANY_FILE + String.raw`${'`'}:\d+(?:-\d+)?`, 'g');
 const WHOLE_SOURCE_PATH = new RegExp(String.raw`^(?:\.\/)?(?:${SOURCE_PATH})$`);
 // A line number alone in backticks, leaning on a path named earlier.
 const BARE_LINE = /`:\d+(?:-\d+)?`/g;
@@ -84,9 +102,12 @@ const TEST_FILE = new RegExp(`^${TEST_PATH}$`);
 // A test file named anywhere, with or without a line number after it. Used to
 // find a title cited with no line number, and the file "the same file" means.
 const TEST_MENTION = new RegExp(String.raw`(?<![\w./-])(${TEST_PATH})(?![\w/-])`, 'g');
-// "title" in FILE, "title", also in FILE, and "title" in the same file.
+// "title" in FILE, "title", in FILE, "title", also in FILE, and "title" in the
+// same file. FILE may be any source file, so a title placed in a file that
+// holds no tests is reported; FILE#name is a symbol citation, not a title's
+// file.
 const NAME_IN_FILE = new RegExp(
-  String.raw`[ \t\n]+(also[ \t]*(?:\n[ \t]*)?)?in[ \t]*(?:\n[ \t]*)?(?:${'`'}?(${TEST_PATH})|(the(?:[ \t]+|[ \t]*\n[ \t]*)same(?:[ \t]+|[ \t]*\n[ \t]*)file))`,
+  String.raw`[ \t\n]+(also[ \t]*(?:\n[ \t]*)?)?in[ \t]*(?:\n[ \t]*)?(?:${'`'}?(${TEST_PATH})|${'`'}?(${SOURCE_PATH})(?![\w#-])|(the(?:[ \t]+|[ \t]*\n[ \t]*)same(?:[ \t]+|[ \t]*\n[ \t]*)file))`,
   'g'
 );
 // FILE by "title" and FILE by `title`: the title is not directly beside the
@@ -642,6 +663,15 @@ export function symbolFindings(text, symbolsIn, docPath = DOC) {
     const line = lineNumberAt(text, match.index);
     findings.push(`${docPath}:${line}: ${match[0]} is a citation form this check does not read`);
   }
+  for (const match of text.matchAll(OTHER_SYMBOL)) {
+    if (WHOLE_SOURCE_PATH.test(match[1])) {
+      continue;
+    }
+    const line = lineNumberAt(text, match.index);
+    findings.push(
+      `${docPath}:${line}: ${match[0]} cites a name in a file this check does not resolve; write the full path from the repository root, or name the section or key in words`
+    );
+  }
   for (const match of text.matchAll(SYMBOL_CITE)) {
     const [cite, file, name] = match;
     const line = lineNumberAt(text, match.index);
@@ -661,11 +691,12 @@ export function symbolFindings(text, symbolsIn, docPath = DOC) {
   return findings;
 }
 
-// Every line citation, as a finding. Used once LINE_CITATIONS_REFUSED is true; a follow-on number always comes after one
-// of these, so reporting the first is enough to fail the sentence.
+// Every line citation, as a finding. Used once LINE_CITATIONS_REFUSED is true;
+// a follow-on number always comes after one of these, so reporting the first
+// is enough to fail the sentence.
 export function lineCitationFindings(text, docPath = DOC) {
   const findings = [];
-  for (const match of text.matchAll(CITE)) {
+  for (const match of [...text.matchAll(CITE), ...text.matchAll(LINE_AFTER_BACKTICK)]) {
     const line = lineNumberAt(text, match.index);
     findings.push(
       `${docPath}:${line}: ${match[0]} cites a line; cite a symbol (FILE#name), a test title, or an action.yml key path (action.yml#key.path) instead`
@@ -1025,14 +1056,17 @@ export function citationFindings(text, lineCount, docPath = DOC, testsIn = () =>
 
   for (const match of text.matchAll(NAME_IN_FILE)) {
     let anchor = match.index;
-    if (match[1] !== undefined) {
-      const comma = skipSpaceBack(text, anchor - 1);
-      if (text[comma] === ',') {
-        anchor = comma;
-      }
+    const comma = skipSpaceBack(text, anchor - 1);
+    if (text[comma] === ',' && (match[1] !== undefined || text[skipSpaceBack(text, comma - 1)] === '"')) {
+      anchor = comma;
+    }
+    // Code in backticks beside a file that holds no tests is ordinary prose,
+    // so only a double-quoted name there is read as a title.
+    if (match[3] !== undefined && text[skipSpaceBack(text, anchor - 1)] !== '"') {
+      continue;
     }
     const line = lineNumberAt(text, match.index);
-    let file = match[2];
+    let file = match[2] ?? match[3];
     if (file === undefined) {
       const names = quotedNamesBefore(text, anchor);
       if (names.length === 0) {
@@ -1167,7 +1201,7 @@ function main() {
   }
 
   console.log(
-    'check-invariant-citations: every cited symbol and key path in docs/INVARIANTS.md is declared in its file, and every cited test title exists in its file.'
+    'check-invariant-citations: every symbol, key path and test title this check read in docs/INVARIANTS.md exists in its file.'
   );
 }
 

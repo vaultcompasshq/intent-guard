@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -709,6 +711,104 @@ describe('a title after "FILE by"', () => {
     expect(allFindings(`Pinned in ${form}.\n`, sources)).toEqual([
       `${DOC}:1: ${RUN_TEST} is followed by "by" and a title, a citation form this check does not read; cite FILE ("title")`,
     ]);
+  });
+});
+
+describe('a symbol on a path outside the source roots', () => {
+  it.each([
+    'gate.ts#nope',
+    'src/gate.ts#checkGate',
+    'conductor-lib.sh#nope',
+    '../packages/core/src/gate.ts#checkGate',
+    'README.md#nope',
+    '.github/workflows/ci.yaml#jobs.gone',
+    'packages/cli/package.json#files',
+  ])('refuses %s', (cite) => {
+    expect(allFindings(`See \`${cite}\`.\n`, sources)).toEqual([
+      `${DOC}:1: ${cite} cites a name in a file this check does not resolve; write the full path from the repository root, or name the section or key in words`,
+    ]);
+  });
+
+  it('leaves a full path, a URL fragment and an issue number alone', () => {
+    const text = `See ${GATE}#checkGate, https://example.com/docs/README.md#usage and gate.ts (#172).\n`;
+    expect(allFindings(text, sources)).toEqual([]);
+  });
+});
+
+describe('a double-quoted title before a source file', () => {
+  it.each([`, in ${RUN_TEST}`, `, in \`${RUN_TEST}\``, `,\nin\n\`${RUN_TEST}\``])(
+    'is checked after a comma: "gone"%j',
+    (rest) => {
+      expect(allFindings(`Pinned by "does not throw" and "gone"${rest}.\n`, sources)).toEqual([
+        expect.stringMatching(/run\.test\.ts has no test named "gone"$/),
+      ]);
+    }
+  );
+
+  it('is checked after a comma in the same file', () => {
+    const text = `Pinned by "does not throw" in ${RUN_TEST}, and "gone", in the same file.\n`;
+    expect(allFindings(text, sources)).toEqual([`${DOC}:1: ${RUN_TEST} has no test named "gone"`]);
+  });
+
+  it.each([`in ${GATE}`, `in \`${GATE}\``, `, in ${GATE}`])('is checked when the file is not a test file: %s', (rest) => {
+    const none = { ...sources, testsIn: () => undefined };
+    expect(allFindings(`Pinned by "gone"${rest.startsWith(',') ? '' : ' '}${rest}.\n`, none)).toEqual([
+      `${DOC}:1: ${GATE} has no test named "gone"`,
+    ]);
+  });
+
+  it('leaves backticked code beside a source file, and a quoted message beside a symbol, alone', () => {
+    const text = `\`skipReason\` in \`${GATE}\`, \`x\`, in ${RUN_TEST}, and "blocked" in \`${GATE}#checkGate\`.\n`;
+    expect(allFindings(text, sources)).toEqual([]);
+  });
+});
+
+describe('a line number outside the backticks of its path', () => {
+  it.each([`\`${GATE}\`:117`, `\`${GATE}\`:117-120`, '`action.yml`:4', '`gate.ts`:117', '`README.md`:249'])(
+    'refuses %s',
+    (cite) => {
+      expect(allFindings(`See ${cite}.\n`, sources)).toEqual([
+        `${DOC}:1: ${cite} cites a line; cite a symbol (FILE#name), a test title, or an action.yml key path (action.yml#key.path) instead`,
+      ]);
+    }
+  );
+});
+
+describe('the script as pnpm lint runs it', () => {
+  const SCRIPT = 'scripts/check-invariant-citations.mjs';
+  const run = (root) => spawnSync(process.execPath, [path.join(root, SCRIPT)], { encoding: 'utf8' });
+
+  it('exits non-zero and prints the finding for a bad document', () => {
+    // The script finds the document from its own location, so a copy of it
+    // sits in a temporary tree whose sources are links to the real ones.
+    const root = mkdtempSync(path.join(tmpdir(), 'citations-'));
+    try {
+      mkdirSync(path.join(root, 'scripts'));
+      mkdirSync(path.join(root, 'docs'));
+      copyFileSync(path.join(ROOT, SCRIPT), path.join(root, SCRIPT));
+      for (const name of ['node_modules', 'packages', 'examples', 'integrations', '.github', 'action.yml']) {
+        symlinkSync(path.join(ROOT, name), path.join(root, name));
+      }
+      writeFileSync(path.join(root, DOC), `See \`${GATE}#noSuchName\`.\n`);
+      const result = run(root);
+      expect(result.stderr).toContain(`${DOC}:1: ${GATE} has no top-level declaration named "noSuchName"`);
+      expect(result.status).toBe(1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 0 for the real document', () => {
+    const result = run(ROOT);
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toContain('check-invariant-citations: every symbol, key path and test title');
+    expect(result.status).toBe(0);
+  });
+
+  it('is run by the lint script in package.json, and can fail it', () => {
+    const { scripts } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    expect(scripts.lint.split(' && ')).toContain(`node ${SCRIPT}`);
+    expect(scripts.lint).not.toMatch(/\|\||;/);
   });
 });
 
