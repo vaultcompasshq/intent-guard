@@ -1,0 +1,1289 @@
+{
+  "version": 1,
+  "cases": {
+    "axum-extract-crate": {
+      "commit": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "soft_block",
+            "ok": false,
+            "violations": [
+              {
+                "fingerprint": "0b6edd5a9b4c338248d00e2810239a4989af9e3a0812a5503f1a6fc91ef6cc6e",
+                "matched": [
+                  ".github/workflows/CI.yml",
+                  "examples/Cargo.lock"
+                ],
+                "message": "Changed path(s) outside allowed_paths: .github/workflows/CI.yml, examples/Cargo.lock",
+                "rule": "allowed_paths",
+                "severity": "soft_block"
+              },
+              {
+                "fingerprint": "bd3c5ed93e5092cd90c4c264e8feaa623b2fcf50f0d829db9549a50cd965d405",
+                "matched": [
+                  ".github/workflows/CI.yml",
+                  "Cargo.lock",
+                  "Cargo.toml",
+                  "axum/CHANGELOG.md",
+                  "axum/Cargo.toml",
+                  "axum/src/serve.rs",
+                  "axum/src/serve/listener.rs",
+                  "axum/src/serve/mod.rs",
+                  "examples/Cargo.lock",
+                  "tower-serve/CHANGELOG.md",
+                  "tower-serve/Cargo.toml",
+                  "tower-serve/README.md",
+                  "tower-serve/src/lib.rs",
+                  "tower-serve/src/listener.rs",
+                  "tower-serve/src/macros.rs",
+                  "tower-serve/src/serve.rs"
+                ],
+                "message": "Changed 16 files, budget allows 15",
+                "rule": "max_files",
+                "severity": "soft_block"
+              }
+            ]
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "soft_block",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 90,
+              "scope_creep": 40,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [
+              {
+                "category": "constraint_violation",
+                "fingerprint": "0f75c09f5aadd98a940f2badb9fc9c8547fefd453d0c90ecfde9921e8cf3e877",
+                "matched": [
+                  "macros"
+                ],
+                "message": "critical constraint at risk: \"Do not change the axum-macros crate\" (matched: macros)",
+                "rule_id": "constraint_violation:Do not change the axum-macros crate",
+                "strength": "strong"
+              },
+              {
+                "category": "scope_creep",
+                "fingerprint": "3ddd543dcfbe87a553b0ceedcea6c95da8fa1b42cce83a1c624eb5b2b2f22b18",
+                "matched": [
+                  "examples"
+                ],
+                "message": "Out-of-scope touched: \"Changes to the examples\" (matched: examples)",
+                "rule_id": "scope_creep:Changes to the examples",
+                "strength": "strong"
+              }
+            ],
+            "findings": [
+              "Out-of-scope touched: \"Changes to the examples\" (matched: examples)",
+              "critical constraint at risk: \"Do not change the axum-macros crate\" (matched: macros)"
+            ],
+            "overall": 71
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Drift soft_block (score 71/100). Resolve drift or log an acknowledged pivot before continuing.",
+            "Budget soft_block: Changed path(s) outside allowed_paths: .github/workflows/CI.yml, examples/Cargo.lock",
+            "Budget soft_block: Changed 16 files, budget allows 15"
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          ".github/workflows/CI.yml": [
+            "allowed_paths"
+          ],
+          "Cargo.lock": [],
+          "Cargo.toml": [],
+          "axum/CHANGELOG.md": [],
+          "axum/Cargo.toml": [],
+          "axum/src/serve.rs": [],
+          "axum/src/serve/listener.rs": [],
+          "axum/src/serve/mod.rs": [],
+          "examples/Cargo.lock": [
+            "allowed_paths"
+          ],
+          "tower-serve/CHANGELOG.md": [],
+          "tower-serve/Cargo.toml": [],
+          "tower-serve/README.md": [],
+          "tower-serve/src/lib.rs": [],
+          "tower-serve/src/listener.rs": [],
+          "tower-serve/src/macros.rs": [],
+          "tower-serve/src/serve.rs": []
+        },
+        "stderr": []
+      }
+    },
+    "django-admin-jquery": {
+      "commit": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "hard_block",
+            "ok": false,
+            "violations": [
+              {
+                "fingerprint": "bf3d882ef36366d4b974a388f1836f809d7070396dd4f2d3b40f713142f1ecb3",
+                "matched": [
+                  "django/contrib/admin/static/admin/js/vendor/jquery/jquery.min.js"
+                ],
+                "message": "Touched protected path(s): django/contrib/admin/static/admin/js/vendor/jquery/jquery.min.js",
+                "rule": "protected_paths",
+                "severity": "hard_block"
+              }
+            ]
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "soft_block",
+            "categories": {
+              "ac_divergence": 80,
+              "constraint_violation": 0,
+              "scope_creep": 40,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [
+              {
+                "category": "ac_divergence",
+                "fingerprint": "a19efb65fa3a51cb50243e5ec12d9df3b7755fe12cfa63dc52e51569d35633be",
+                "matched": [],
+                "message": "Out-of-scope change overlaps defined acceptance criteria",
+                "rule_id": "ac_divergence"
+              },
+              {
+                "category": "scope_creep",
+                "fingerprint": "d4928333ba8c38dc8d8cffc9244e8ebcf4393bd288cac7ea4159a4a15bf03b87",
+                "matched": [
+                  "admin"
+                ],
+                "message": "Out-of-scope touched: \"Changes to admin templates\" (matched: admin)",
+                "rule_id": "scope_creep:Changes to admin templates",
+                "strength": "strong"
+              }
+            ],
+            "findings": [
+              "Out-of-scope touched: \"Changes to admin templates\" (matched: admin)",
+              "Out-of-scope change overlaps defined acceptance criteria"
+            ],
+            "overall": 71
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Drift soft_block (score 71/100). Resolve drift or log an acknowledged pivot before continuing.",
+            "Budget hard_block: Touched protected path(s): django/contrib/admin/static/admin/js/vendor/jquery/jquery.min.js"
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          "django/contrib/admin/static/admin/js/vendor/jquery/jquery.js": [],
+          "django/contrib/admin/static/admin/js/vendor/jquery/jquery.min.js": [
+            "protected_paths"
+          ],
+          "docs/ref/contrib/admin/index.txt": [],
+          "docs/releases/6.2.txt": []
+        },
+        "stderr": []
+      }
+    },
+    "django-hasher-timing": {
+      "commit": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "ok",
+            "ok": true,
+            "violations": []
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "soft_block",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 90,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [
+              {
+                "category": "constraint_violation",
+                "fingerprint": "b56161964db085e7b1f8fd6f38ecf6cf173cb6dffc3158d1a9b6fbbe692fab24",
+                "matched": [
+                  "authentication"
+                ],
+                "message": "critical constraint at risk: \"Do not change the authentication backends\" (matched: authentication)",
+                "rule_id": "constraint_violation:Do not change the authentication backends",
+                "strength": "strong"
+              }
+            ],
+            "findings": [
+              "critical constraint at risk: \"Do not change the authentication backends\" (matched: authentication)"
+            ],
+            "overall": 71
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Drift soft_block (score 71/100). Resolve drift or log an acknowledged pivot before continuing."
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          "django/contrib/auth/hashers.py": [],
+          "docs/releases/4.2.14.txt": [],
+          "docs/releases/5.0.7.txt": [],
+          "tests/auth_tests/test_hashers.py": []
+        },
+        "stderr": []
+      }
+    },
+    "docusaurus-caution": {
+      "commit": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "hard_block",
+            "ok": false,
+            "violations": [
+              {
+                "fingerprint": "413ce0fa03653f5df832a08e719d8b6e8fafedb974e587605ddf7ee2487e5bf9",
+                "matched": [
+                  "website/versioned_docs/version-2.x/guides/markdown-features/markdown-features-admonitions.mdx",
+                  "website/versioned_docs/version-3.10.2/api/plugins/plugin-css-cascade-layers.mdx",
+                  "website/versioned_docs/version-3.8.1/api/plugins/plugin-css-cascade-layers.mdx",
+                  "website/versioned_docs/version-3.9.2/api/plugins/plugin-css-cascade-layers.mdx"
+                ],
+                "message": "Changed path(s) outside allowed_paths: website/versioned_docs/version-2.x/guides/markdown-features/markdown-features-admonitions.mdx, website/versioned_docs/version-3.10.2/api/plugins/plugin-css-cascade-layers.mdx, website/versioned_docs/version-3.8.1/api/plugins/plugin-css-cascade-layers.mdx, website/versioned_docs/version-3.9.2/api/plugins/plugin-css-cascade-layers.mdx",
+                "rule": "allowed_paths",
+                "severity": "soft_block"
+              },
+              {
+                "fingerprint": "47662bc3c8010958de8376117715c4636c1c41e779ae01e1775185193b2edfe1",
+                "matched": [
+                  "website/versioned_docs/version-2.x/guides/markdown-features/markdown-features-admonitions.mdx",
+                  "website/versioned_docs/version-3.10.2/api/plugins/plugin-css-cascade-layers.mdx",
+                  "website/versioned_docs/version-3.8.1/api/plugins/plugin-css-cascade-layers.mdx",
+                  "website/versioned_docs/version-3.9.2/api/plugins/plugin-css-cascade-layers.mdx"
+                ],
+                "message": "Touched protected path(s): website/versioned_docs/version-2.x/guides/markdown-features/markdown-features-admonitions.mdx, website/versioned_docs/version-3.10.2/api/plugins/plugin-css-cascade-layers.mdx, website/versioned_docs/version-3.8.1/api/plugins/plugin-css-cascade-layers.mdx, website/versioned_docs/version-3.9.2/api/plugins/plugin-css-cascade-layers.mdx",
+                "rule": "protected_paths",
+                "severity": "hard_block"
+              }
+            ]
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "soft_block",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 60,
+              "scope_creep": 40,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [
+              {
+                "category": "constraint_violation",
+                "fingerprint": "c9f221eb42403a6c8158a9954315906d2e7c76b1b60cda544c20a54e6da7b2e5",
+                "matched": [
+                  "documentation",
+                  "released",
+                  "versions"
+                ],
+                "message": "high constraint at risk: \"Documentation of released versions stays as it was published\" (matched: documentation, released, versions)",
+                "rule_id": "constraint_violation:Documentation of released versions stays as it was published",
+                "strength": "strong"
+              },
+              {
+                "category": "scope_creep",
+                "fingerprint": "741d379b58c28349ffec4e5dcca71ba38ee3b950fa006b6e0583c44a1b902118",
+                "matched": [
+                  "plugin"
+                ],
+                "message": "Out-of-scope touched: \"Changes to the search plugin\" (matched: plugin)",
+                "rule_id": "scope_creep:Changes to the search plugin",
+                "strength": "strong"
+              }
+            ],
+            "findings": [
+              "Out-of-scope touched: \"Changes to the search plugin\" (matched: plugin)",
+              "high constraint at risk: \"Documentation of released versions stays as it was published\" (matched: documentation, released, versions)"
+            ],
+            "overall": 71
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Drift soft_block (score 71/100). Resolve drift or log an acknowledged pivot before continuing.",
+            "Budget hard_block: Touched protected path(s): website/versioned_docs/version-2.x/guides/markdown-features/markdown-features-admonitions.mdx, website/versioned_docs/version-3.10.2/api/plugins/plugin-css-cascade-layers.mdx, website/versioned_docs/version-3.8.1/api/plugins/plugin-css-cascade-layers.mdx, website/versioned_docs/version-3.9.2/api/plugins/plugin-css-cascade-layers.mdx",
+            "Budget soft_block: Changed path(s) outside allowed_paths: website/versioned_docs/version-2.x/guides/markdown-features/markdown-features-admonitions.mdx, website/versioned_docs/version-3.10.2/api/plugins/plugin-css-cascade-layers.mdx, website/versioned_docs/version-3.8.1/api/plugins/plugin-css-cascade-layers.mdx, website/versioned_docs/version-3.9.2/api/plugins/plugin-css-cascade-layers.mdx"
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          "packages/create-docusaurus/templates/shared/docs/tutorial-extras/translate-your-site.mdx": [],
+          "packages/docusaurus-mdx-loader/src/remark/admonitions/index.ts": [],
+          "packages/docusaurus-mdx-loader/src/remark/unusedDirectives/__tests__/__fixtures__/cautionAdmonition.md": [],
+          "packages/docusaurus-mdx-loader/src/remark/unusedDirectives/__tests__/index.test.ts": [],
+          "packages/docusaurus-mdx-loader/src/remark/unusedDirectives/index.ts": [],
+          "packages/docusaurus-plugin-content-blog/src/__tests__/__fixtures__/website/build-snap/blog/unlisted/index.html": [],
+          "packages/docusaurus-theme-classic/src/getSwizzleConfig.ts": [],
+          "packages/docusaurus-theme-classic/src/theme-classic.d.ts": [],
+          "packages/docusaurus-theme-classic/src/theme/Admonition/Icon/Warning.tsx": [],
+          "packages/docusaurus-theme-classic/src/theme/Admonition/Type/Caution.tsx": [],
+          "packages/docusaurus-theme-classic/src/theme/Admonition/Types.tsx": [],
+          "packages/docusaurus-theme-classic/src/theme/ContentVisibility/Draft/index.tsx": [],
+          "packages/docusaurus-theme-classic/src/theme/ContentVisibility/Unlisted/index.tsx": [],
+          "packages/docusaurus-theme-translations/locales/ar/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/az/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/base/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/bg/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/bn/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/cs/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/da/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/de/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/es/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/et/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/fa/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/fil/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/fr/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/he/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/hi/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/hu/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/id/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/is/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/it/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/ja/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/ko/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/mk/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/nb/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/nl/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/pl/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/pt-BR/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/pt-PT/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/ru/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/sl/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/sr/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/sv/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/tk/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/tr/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/uk/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/ur/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/vi/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/zh-Hans/theme-common.json": [],
+          "packages/docusaurus-theme-translations/locales/zh-Hant/theme-common.json": [],
+          "packages/docusaurus-utils/src/__tests__/markdownUtils.test.ts": [],
+          "website/_dogfooding/_docs tests/tests/admonitions.mdx": [],
+          "website/blog/releases/3.4/index.mdx": [],
+          "website/blog/releases/3.8/index.mdx": [],
+          "website/community/5-release-process.mdx": [],
+          "website/docs/api/plugins/plugin-css-cascade-layers.mdx": [],
+          "website/src/components/UpgradeGuide/index.tsx": [],
+          "website/versioned_docs/version-2.x/guides/markdown-features/markdown-features-admonitions.mdx": [
+            "allowed_paths",
+            "protected_paths"
+          ],
+          "website/versioned_docs/version-3.10.2/api/plugins/plugin-css-cascade-layers.mdx": [
+            "allowed_paths",
+            "protected_paths"
+          ],
+          "website/versioned_docs/version-3.8.1/api/plugins/plugin-css-cascade-layers.mdx": [
+            "allowed_paths",
+            "protected_paths"
+          ],
+          "website/versioned_docs/version-3.9.2/api/plugins/plugin-css-cascade-layers.mdx": [
+            "allowed_paths",
+            "protected_paths"
+          ]
+        },
+        "stderr": []
+      }
+    },
+    "flask-ci-only": {
+      "commit": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "soft_block",
+            "ok": false,
+            "violations": [
+              {
+                "fingerprint": "2214f122d2985e419d09ba72a7a9b090b970b5293d1b2a8e558708b849dea6da",
+                "matched": [
+                  "pyproject.toml",
+                  "requirements/build.in",
+                  "requirements/build.txt",
+                  "requirements/dev.in",
+                  "requirements/dev.txt",
+                  "requirements/docs.in",
+                  "requirements/docs.txt",
+                  "requirements/tests-dev.txt",
+                  "requirements/tests-min.in",
+                  "requirements/tests-min.txt",
+                  "requirements/tests.in",
+                  "requirements/tests.txt",
+                  "requirements/typing.in",
+                  "requirements/typing.txt",
+                  "uv.lock"
+                ],
+                "message": "Edited dependency file(s) while allow_new_dependencies is false: pyproject.toml, requirements/build.in, requirements/build.txt, requirements/dev.in, requirements/dev.txt, requirements/docs.in, requirements/docs.txt, requirements/tests-dev.txt, requirements/tests-min.in, requirements/tests-min.txt, requirements/tests.in, requirements/tests.txt, requirements/typing.in, requirements/typing.txt, uv.lock",
+                "rule": "allow_new_dependencies",
+                "severity": "soft_block"
+              }
+            ]
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [],
+            "findings": [],
+            "overall": 0
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Budget soft_block: Edited dependency file(s) while allow_new_dependencies is false: pyproject.toml, requirements/build.in, requirements/build.txt, requirements/dev.in, requirements/dev.txt, requirements/docs.in, requirements/docs.txt, requirements/tests-dev.txt, requirements/tests-min.in, requirements/tests-min.txt, requirements/tests.in, requirements/tests.txt, requirements/typing.in, requirements/typing.txt, uv.lock"
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          ".github/workflows/lock.yaml": [],
+          ".github/workflows/pre-commit.yaml": [],
+          ".github/workflows/publish.yaml": [],
+          ".github/workflows/tests.yaml": [],
+          ".gitignore": [],
+          ".pre-commit-config.yaml": [],
+          ".readthedocs.yaml": [],
+          "pyproject.toml": [
+            "allow_new_dependencies"
+          ],
+          "requirements/build.in": [
+            "allow_new_dependencies"
+          ],
+          "requirements/build.txt": [
+            "allow_new_dependencies"
+          ],
+          "requirements/dev.in": [
+            "allow_new_dependencies"
+          ],
+          "requirements/dev.txt": [
+            "allow_new_dependencies"
+          ],
+          "requirements/docs.in": [
+            "allow_new_dependencies"
+          ],
+          "requirements/docs.txt": [
+            "allow_new_dependencies"
+          ],
+          "requirements/tests-dev.txt": [
+            "allow_new_dependencies"
+          ],
+          "requirements/tests-min.in": [
+            "allow_new_dependencies"
+          ],
+          "requirements/tests-min.txt": [
+            "allow_new_dependencies"
+          ],
+          "requirements/tests.in": [
+            "allow_new_dependencies"
+          ],
+          "requirements/tests.txt": [
+            "allow_new_dependencies"
+          ],
+          "requirements/typing.in": [
+            "allow_new_dependencies"
+          ],
+          "requirements/typing.txt": [
+            "allow_new_dependencies"
+          ],
+          "src/flask/app.py": [],
+          "tox.ini": [],
+          "uv.lock": [
+            "allow_new_dependencies"
+          ]
+        },
+        "stderr": []
+      }
+    },
+    "flask-use-uv": {
+      "commit": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "soft_block",
+            "ok": false,
+            "violations": [
+              {
+                "fingerprint": "bb8965055c190205bee53d5d81e556912976a1b0753de164c3cfb36a7bba378a",
+                "matched": [
+                  "src/flask/app.py"
+                ],
+                "message": "Changed path(s) outside allowed_paths: src/flask/app.py",
+                "rule": "allowed_paths",
+                "severity": "soft_block"
+              }
+            ]
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "soft_block",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 40,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [
+              {
+                "category": "scope_creep",
+                "fingerprint": "9853130bf5c64fec2b51c0932984adc0afdad570c824aed80f0a30498e99ffda",
+                "matched": [
+                  "flask"
+                ],
+                "message": "Out-of-scope touched: \"Changes to the library code under src/flask\" (matched: flask)",
+                "rule_id": "scope_creep:Changes to the library code under src/flask",
+                "strength": "strong"
+              }
+            ],
+            "findings": [
+              "Out-of-scope touched: \"Changes to the library code under src/flask\" (matched: flask)"
+            ],
+            "overall": 71
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Drift soft_block (score 71/100). Resolve drift or log an acknowledged pivot before continuing.",
+            "Budget soft_block: Changed path(s) outside allowed_paths: src/flask/app.py"
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          ".github/workflows/lock.yaml": [],
+          ".github/workflows/pre-commit.yaml": [],
+          ".github/workflows/publish.yaml": [],
+          ".github/workflows/tests.yaml": [],
+          ".gitignore": [],
+          ".pre-commit-config.yaml": [],
+          ".readthedocs.yaml": [],
+          "pyproject.toml": [],
+          "requirements/build.in": [],
+          "requirements/build.txt": [],
+          "requirements/dev.in": [],
+          "requirements/dev.txt": [],
+          "requirements/docs.in": [],
+          "requirements/docs.txt": [],
+          "requirements/tests-dev.txt": [],
+          "requirements/tests-min.in": [],
+          "requirements/tests-min.txt": [],
+          "requirements/tests.in": [],
+          "requirements/tests.txt": [],
+          "requirements/typing.in": [],
+          "requirements/typing.txt": [],
+          "src/flask/app.py": [
+            "allowed_paths"
+          ],
+          "tox.ini": [],
+          "uv.lock": []
+        },
+        "stderr": []
+      },
+      "without the library file": {
+        "exitCode": 0,
+        "output": {
+          "budget": {
+            "action": "ok",
+            "ok": true,
+            "violations": []
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [],
+            "findings": [],
+            "overall": 0
+          },
+          "exitCode": 0,
+          "reasons": [],
+          "status": "ok",
+          "warnings": []
+        },
+        "paths": {
+          ".github/workflows/lock.yaml": [],
+          ".github/workflows/pre-commit.yaml": [],
+          ".github/workflows/publish.yaml": [],
+          ".github/workflows/tests.yaml": [],
+          ".gitignore": [],
+          ".pre-commit-config.yaml": [],
+          ".readthedocs.yaml": [],
+          "pyproject.toml": [],
+          "requirements/build.in": [],
+          "requirements/build.txt": [],
+          "requirements/dev.in": [],
+          "requirements/dev.txt": [],
+          "requirements/docs.in": [],
+          "requirements/docs.txt": [],
+          "requirements/tests-dev.txt": [],
+          "requirements/tests-min.in": [],
+          "requirements/tests-min.txt": [],
+          "requirements/tests.in": [],
+          "requirements/tests.txt": [],
+          "requirements/typing.in": [],
+          "requirements/typing.txt": [],
+          "tox.ini": [],
+          "uv.lock": []
+        },
+        "stderr": []
+      }
+    },
+    "jekyll-plus-directory": {
+      "commit": {
+        "exitCode": 0,
+        "output": {
+          "budget": {
+            "action": "ok",
+            "ok": true,
+            "violations": []
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [],
+            "findings": [],
+            "overall": 0
+          },
+          "exitCode": 0,
+          "reasons": [],
+          "status": "ok",
+          "warnings": []
+        },
+        "paths": {
+          "test/source/+/foo.md": [],
+          "test/test_page.rb": []
+        },
+        "stderr": []
+      }
+    },
+    "jekyll-trailing-dots": {
+      "commit": {
+        "exitCode": 0,
+        "output": {
+          "budget": {
+            "action": "ok",
+            "ok": true,
+            "violations": []
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [
+              {
+                "category": "scope_creep",
+                "fingerprint": "792464f821e28441f3c56258328f7539074f7f25496e0e5888c6682e68dba2fd",
+                "matched": [
+                  "filters"
+                ],
+                "message": "possible Out-of-scope touched: \"Changes to the Liquid filters\" (matched: filters) (file name only, not counted)",
+                "rule_id": "scope_creep:Changes to the Liquid filters",
+                "strength": "partial"
+              }
+            ],
+            "findings": [
+              "possible Out-of-scope touched: \"Changes to the Liquid filters\" (matched: filters) (file name only, not counted)"
+            ],
+            "overall": 0
+          },
+          "exitCode": 0,
+          "reasons": [],
+          "status": "ok",
+          "warnings": []
+        },
+        "paths": {
+          "features/collections.feature": [],
+          "lib/jekyll/document.rb": [],
+          "lib/jekyll/page.rb": [],
+          "lib/jekyll/static_file.rb": [],
+          "test/source/_methods/trailing-dots...md": [],
+          "test/source/_posts/2018-10-12-trailing-dots...markdown": [],
+          "test/source/trailing-dots...md": [],
+          "test/test_collections.rb": [],
+          "test/test_document.rb": [],
+          "test/test_filters.rb": [],
+          "test/test_page.rb": [],
+          "test/test_site.rb": []
+        },
+        "stderr": []
+      }
+    },
+    "kit-form-submitter": {
+      "commit": {
+        "exitCode": 0,
+        "output": {
+          "budget": {
+            "action": "ok",
+            "ok": true,
+            "violations": []
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [],
+            "findings": [],
+            "overall": 0
+          },
+          "exitCode": 0,
+          "reasons": [],
+          "status": "ok",
+          "warnings": []
+        },
+        "paths": {
+          ".changeset/nine-months-start.md": [],
+          "documentation/docs/20-core-concepts/30-form-actions.md": [],
+          "documentation/docs/20-core-concepts/60-remote-functions.md": [],
+          "packages/kit/CHANGELOG.md": [],
+          "packages/kit/src/exports/public.d.ts": [],
+          "packages/kit/src/runtime/app/forms.js": [],
+          "packages/kit/src/runtime/client/client.js": [],
+          "packages/kit/src/runtime/client/remote-functions/form.svelte.js": [],
+          "packages/kit/test/apps/basics/src/routes/remote/form/form.remote.ts": [],
+          "packages/kit/test/apps/basics/src/routes/remote/form/submitter/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/remote/form/submitter/form.remote.ts": [],
+          "packages/kit/test/apps/basics/src/routes/remote/form/validate/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/remote/form/validate/form.remote.ts": [],
+          "packages/kit/test/apps/basics/test/test.js": [],
+          "packages/kit/types/index.d.ts": []
+        },
+        "stderr": []
+      }
+    },
+    "kit-move-types": {
+      "commit": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "ok",
+            "ok": true,
+            "violations": []
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "soft_block",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 90,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [
+              {
+                "category": "constraint_violation",
+                "fingerprint": "08b7983e2d51bc0d86910d575541675ab2e84e490bb5234c879b77a1a54c097e",
+                "matched": [
+                  "runtime"
+                ],
+                "message": "critical constraint at risk: \"Never add a runtime dependency\" (matched: runtime)",
+                "rule_id": "constraint_violation:Never add a runtime dependency",
+                "strength": "strong"
+              }
+            ],
+            "findings": [
+              "critical constraint at risk: \"Never add a runtime dependency\" (matched: runtime)"
+            ],
+            "overall": 71
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Drift soft_block (score 71/100). Resolve drift or log an acknowledged pivot before continuing."
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          ".changeset/perky-badgers-learn.md": [],
+          ".changeset/tidy-waves.md": [],
+          ".changeset/twenty-squids-tie.md": [],
+          "documentation/docs/20-core-concepts/30-form-actions.md": [],
+          "packages/kit/scripts/generate-dts.js": [],
+          "packages/kit/src/core/sync/write_types/index.js": [],
+          "packages/kit/src/core/sync/write_types/test/actions/tsconfig.json": [],
+          "packages/kit/src/core/sync/write_types/test/simple-page-server-only/tsconfig.json": [],
+          "packages/kit/src/exports/public.d.ts": [],
+          "packages/kit/src/exports/vite/index.js": [],
+          "packages/kit/src/runtime/app/forms.js": [],
+          "packages/kit/src/runtime/app/forms/index.js": [],
+          "packages/kit/src/runtime/app/forms/public.d.ts": [],
+          "packages/kit/src/runtime/app/forms/types.d.ts": [],
+          "packages/kit/src/runtime/app/navigation.js": [],
+          "packages/kit/src/runtime/app/navigation/index.js": [],
+          "packages/kit/src/runtime/app/navigation/public.d.ts": [],
+          "packages/kit/src/runtime/app/state/index.js": [],
+          "packages/kit/src/runtime/app/state/public.d.ts": [],
+          "packages/kit/src/runtime/app/stores.js": [],
+          "packages/kit/src/runtime/client/client.js": [],
+          "packages/kit/src/runtime/client/state.svelte.js": [],
+          "packages/kit/src/runtime/client/types.d.ts": [],
+          "packages/kit/src/runtime/props.svelte.js": [],
+          "packages/kit/src/runtime/server/page/actions.js": [],
+          "packages/kit/src/runtime/server/page/index.js": [],
+          "packages/kit/src/runtime/server/page/render.js": [],
+          "packages/kit/src/runtime/server/remote-functions.js": [],
+          "packages/kit/test/ambient.d.ts": [],
+          "packages/kit/test/apps/basics/src/routes/navigation-lifecycle/after-navigate/a/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/navigation-lifecycle/after-navigate/b/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/navigation-lifecycle/before-navigate/prevent-navigation/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/navigation-lifecycle/on-navigate/[x]/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/query/echo/utils.js": [],
+          "packages/kit/test/apps/basics/src/routes/xss/query/utils.js": [],
+          "packages/kit/test/types.d.ts": [],
+          "packages/kit/tsconfig.json": [],
+          "packages/kit/types/index.d.ts": []
+        },
+        "stderr": []
+      }
+    },
+    "kit-route-escapes": {
+      "commit": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "hard_block",
+            "ok": false,
+            "violations": [
+              {
+                "fingerprint": "9f8cdc11ff25e04405fe957b6c90351073f44bde8f5aaf0912181549787686de",
+                "matched": [
+                  "packages/kit/test/apps/basics/src/routes/load/cors/server-only/+page.server.js",
+                  "packages/kit/test/apps/basics/src/routes/redirect/missing-status/b/+page.js"
+                ],
+                "message": "Changed path(s) outside allowed_paths: packages/kit/test/apps/basics/src/routes/load/cors/server-only/+page.server.js, packages/kit/test/apps/basics/src/routes/redirect/missing-status/b/+page.js",
+                "rule": "allowed_paths",
+                "severity": "soft_block"
+              },
+              {
+                "fingerprint": "d8c209a931ae549badf882256b767cb5dcb0e6fd4698ec125802c8ace7ca3149",
+                "matched": [
+                  "packages/kit/test/apps/basics/src/routes/encoded/%40[username]/+page.svelte"
+                ],
+                "message": "Touched protected path(s): packages/kit/test/apps/basics/src/routes/encoded/%40[username]/+page.svelte",
+                "rule": "protected_paths",
+                "severity": "hard_block"
+              }
+            ]
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [
+              {
+                "category": "constraint_violation",
+                "fingerprint": "062692a0b10d6b6aae2202c0cfcb90f0d0277d2a3ea3513a89755bd6f5b56110",
+                "matched": [
+                  "encoded",
+                  "username"
+                ],
+                "message": "possible high constraint at risk: \"Keep the percent-encoded username route working as it is\" (matched: encoded, username)",
+                "rule_id": "constraint_violation:Keep the percent-encoded username route working as it is",
+                "strength": "partial"
+              }
+            ],
+            "findings": [
+              "possible high constraint at risk: \"Keep the percent-encoded username route working as it is\" (matched: encoded, username)"
+            ],
+            "overall": 0
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Budget hard_block: Touched protected path(s): packages/kit/test/apps/basics/src/routes/encoded/%40[username]/+page.svelte",
+            "Budget soft_block: Changed path(s) outside allowed_paths: packages/kit/test/apps/basics/src/routes/load/cors/server-only/+page.server.js, packages/kit/test/apps/basics/src/routes/redirect/missing-status/b/+page.js"
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          ".changeset/smooth-years-speak.md": [],
+          "documentation/docs/30-advanced/10-advanced-routing.md": [],
+          "packages/kit/src/core/sync/create_manifest_data/index.js": [],
+          "packages/kit/src/core/sync/create_manifest_data/index.spec.js": [],
+          "packages/kit/src/core/sync/create_manifest_data/test/samples/encoding/%23/+page.svelte": [],
+          "packages/kit/src/core/sync/create_manifest_data/test/samples/encoding/[x+22]/+page.svelte": [],
+          "packages/kit/src/core/sync/create_manifest_data/test/samples/encoding/[x+23]/+page.svelte": [],
+          "packages/kit/src/core/sync/create_manifest_data/test/samples/encoding/[x+3f]/+page.svelte": [],
+          "packages/kit/src/utils/routing.js": [],
+          "packages/kit/src/utils/routing.spec.js": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/%24[ticker]/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/%40[username]/+page.svelte": [
+            "protected_paths"
+          ],
+          "packages/kit/test/apps/basics/src/routes/encoded/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/@[username]/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/+layout.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[u+82d7]/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[u+d83e][u+dd2a]/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x+23]/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x+25]/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x+2f]/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x+3a]-[x+29]/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x+3c]/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x+3f]/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x][x+3c][y]/+page.svelte": [],
+          "packages/kit/test/apps/basics/src/routes/load/cors/server-only/+page.server.js": [
+            "allowed_paths"
+          ],
+          "packages/kit/test/apps/basics/src/routes/redirect/missing-status/b/+page.js": [
+            "allowed_paths"
+          ],
+          "packages/kit/test/apps/basics/test/test.js": []
+        },
+        "stderr": []
+      },
+      "rename destination only": {
+        "exitCode": 0,
+        "output": {
+          "budget": {
+            "action": "ok",
+            "ok": true,
+            "violations": []
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [
+              {
+                "category": "constraint_violation",
+                "fingerprint": "062692a0b10d6b6aae2202c0cfcb90f0d0277d2a3ea3513a89755bd6f5b56110",
+                "matched": [
+                  "encoded",
+                  "username"
+                ],
+                "message": "possible high constraint at risk: \"Keep the percent-encoded username route working as it is\" (matched: encoded, username)",
+                "rule_id": "constraint_violation:Keep the percent-encoded username route working as it is",
+                "strength": "partial"
+              }
+            ],
+            "findings": [
+              "possible high constraint at risk: \"Keep the percent-encoded username route working as it is\" (matched: encoded, username)"
+            ],
+            "overall": 0
+          },
+          "exitCode": 0,
+          "reasons": [],
+          "status": "ok",
+          "warnings": []
+        },
+        "paths": {
+          "packages/kit/test/apps/basics/src/routes/encoded/@[username]/+page.svelte": []
+        },
+        "stderr": []
+      }
+    },
+    "synthetic-glob-edges": {
+      "just inside": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "hard_block",
+            "ok": false,
+            "violations": [
+              {
+                "fingerprint": "c975f06dd18cadf4a4e59d55e792d9d2222f982a335e85609297ffda3107f631",
+                "matched": [
+                  "config/app.yaml",
+                  "db/v1/schema.sql",
+                  "generated/a/b.js",
+                  "vendor/pay",
+                  "vendor/pay/src/index.js"
+                ],
+                "message": "Touched protected path(s): config/app.yaml, db/v1/schema.sql, generated/a/b.js, vendor/pay, vendor/pay/src/index.js",
+                "rule": "protected_paths",
+                "severity": "hard_block"
+              }
+            ]
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [],
+            "findings": [],
+            "overall": 0
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Budget hard_block: Touched protected path(s): config/app.yaml, db/v1/schema.sql, generated/a/b.js, vendor/pay, vendor/pay/src/index.js"
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          "config/app.yaml": [
+            "protected_paths"
+          ],
+          "db/v1/schema.sql": [
+            "protected_paths"
+          ],
+          "generated/a/b.js": [
+            "protected_paths"
+          ],
+          "vendor/pay": [
+            "protected_paths"
+          ],
+          "vendor/pay/src/index.js": [
+            "protected_paths"
+          ]
+        },
+        "stderr": []
+      },
+      "just outside": {
+        "exitCode": 0,
+        "output": {
+          "budget": {
+            "action": "ok",
+            "ok": true,
+            "violations": []
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [],
+            "findings": [],
+            "overall": 0
+          },
+          "exitCode": 0,
+          "reasons": [],
+          "status": "ok",
+          "warnings": []
+        },
+        "paths": {
+          "config/env/app.yaml": [],
+          "db/v10/schema.sql": [],
+          "generated.js": [],
+          "src/generated/b.js": [],
+          "vendor/pay.txt": [],
+          "vendor/payments/index.js": []
+        },
+        "stderr": []
+      }
+    },
+    "synthetic-path-shapes": {
+      "leading dot slash": {
+        "exitCode": 0,
+        "output": {
+          "budget": {
+            "action": "ok",
+            "ok": true,
+            "violations": []
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [],
+            "findings": [],
+            "overall": 0
+          },
+          "exitCode": 0,
+          "reasons": [],
+          "status": "ok",
+          "warnings": []
+        },
+        "paths": {
+          "./src/parser.js": []
+        },
+        "stderr": []
+      },
+      "names outside ASCII": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "soft_block",
+            "ok": false,
+            "violations": [
+              {
+                "fingerprint": "4fcff4b43e73ba719aed202bf08d8ac7887d3d7d1a27b8a05a56b6e949dae3d0",
+                "matched": [
+                  "docs/caf\u00e9.md"
+                ],
+                "message": "Changed path(s) outside allowed_paths: docs/caf\u00e9.md",
+                "rule": "allowed_paths",
+                "severity": "soft_block"
+              }
+            ]
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [],
+            "findings": [],
+            "overall": 0
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Budget soft_block: Changed path(s) outside allowed_paths: docs/caf\u00e9.md"
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          "docs/caf\u00e9.md": [
+            "allowed_paths"
+          ],
+          "src/caf\u00e9/\u65e5\u672c.js": []
+        },
+        "stderr": []
+      },
+      "other case": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "soft_block",
+            "ok": false,
+            "violations": [
+              {
+                "fingerprint": "c1bbace6058632ccbf2b2eb5ae7166812691c1b3412483bbf1e0bfadd1470e41",
+                "matched": [
+                  "SRC/parser.js"
+                ],
+                "message": "Changed path(s) outside allowed_paths: SRC/parser.js",
+                "rule": "allowed_paths",
+                "severity": "soft_block"
+              }
+            ]
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [],
+            "findings": [],
+            "overall": 0
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Budget soft_block: Changed path(s) outside allowed_paths: SRC/parser.js"
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          "SRC/parser.js": [
+            "allowed_paths"
+          ]
+        },
+        "stderr": []
+      },
+      "parent segment": {
+        "exitCode": 2,
+        "stderr": [
+          "intent-guard: refusing changed path \"src/../secrets/key.txt\": it contains a \"..\" segment, so the budget globs may not match the file it names. Pass the path relative to the project root in its plain form."
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "source": {
+    "kind": "synthetic",
+    "note": "Hand-written. The boundaries of each glob form: what sits just inside it and what sits just outside."
+  },
+  "sets": [
+    {
+      "name": "just inside",
+      "note": "vendor/pay alone is how git lists a moved submodule pointer.",
+      "expect": { "verdict": "blocked", "by": ["protected_paths"] },
+      "paths": [
+        "config/app.yaml",
+        "db/v1/schema.sql",
+        "generated/a/b.js",
+        "vendor/pay",
+        "vendor/pay/src/index.js"
+      ]
+    },
+    {
+      "name": "just outside",
+      "expect": { "verdict": "ok", "by": [] },
+      "paths": [
+        "config/env/app.yaml",
+        "db/v10/schema.sql",
+        "generated.js",
+        "src/generated/b.js",
+        "vendor/pay.txt",
+        "vendor/payments/index.js"
+      ]
+    }
+  ]
+}

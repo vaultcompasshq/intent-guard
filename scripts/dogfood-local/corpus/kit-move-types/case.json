@@ -1,0 +1,56 @@
+{
+  "source": {
+    "kind": "commit",
+    "repository": "sveltejs/kit",
+    "license": "MIT",
+    "sha": "dc7442cc622c257e89a7acc9253795a449d51df7",
+    "summary": "breaking: move navigation, form and page types to their $app modules"
+  },
+  "sets": [
+    {
+      "name": "commit",
+      "note": "Every allowed entry is a bare directory or file, with and without a trailing slash and with a leading dot slash. Two renames, listed under both names. The runtime directory is not a runtime dependency.",
+      "expect": { "verdict": "ok", "by": [] },
+      "paths": [
+        ".changeset/perky-badgers-learn.md",
+        ".changeset/tidy-waves.md",
+        ".changeset/twenty-squids-tie.md",
+        "documentation/docs/20-core-concepts/30-form-actions.md",
+        "packages/kit/scripts/generate-dts.js",
+        "packages/kit/src/core/sync/write_types/index.js",
+        "packages/kit/src/core/sync/write_types/test/actions/tsconfig.json",
+        "packages/kit/src/core/sync/write_types/test/simple-page-server-only/tsconfig.json",
+        "packages/kit/src/exports/public.d.ts",
+        "packages/kit/src/exports/vite/index.js",
+        "packages/kit/src/runtime/app/forms.js",
+        "packages/kit/src/runtime/app/forms/index.js",
+        "packages/kit/src/runtime/app/forms/public.d.ts",
+        "packages/kit/src/runtime/app/forms/types.d.ts",
+        "packages/kit/src/runtime/app/navigation.js",
+        "packages/kit/src/runtime/app/navigation/index.js",
+        "packages/kit/src/runtime/app/navigation/public.d.ts",
+        "packages/kit/src/runtime/app/state/index.js",
+        "packages/kit/src/runtime/app/state/public.d.ts",
+        "packages/kit/src/runtime/app/stores.js",
+        "packages/kit/src/runtime/client/client.js",
+        "packages/kit/src/runtime/client/state.svelte.js",
+        "packages/kit/src/runtime/client/types.d.ts",
+        "packages/kit/src/runtime/props.svelte.js",
+        "packages/kit/src/runtime/server/page/actions.js",
+        "packages/kit/src/runtime/server/page/index.js",
+        "packages/kit/src/runtime/server/page/render.js",
+        "packages/kit/src/runtime/server/remote-functions.js",
+        "packages/kit/test/ambient.d.ts",
+        "packages/kit/test/apps/basics/src/routes/navigation-lifecycle/after-navigate/a/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/navigation-lifecycle/after-navigate/b/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/navigation-lifecycle/before-navigate/prevent-navigation/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/navigation-lifecycle/on-navigate/[x]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/query/echo/utils.js",
+        "packages/kit/test/apps/basics/src/routes/xss/query/utils.js",
+        "packages/kit/test/types.d.ts",
+        "packages/kit/tsconfig.json",
+        "packages/kit/types/index.d.ts"
+      ]
+    }
+  ]
+}

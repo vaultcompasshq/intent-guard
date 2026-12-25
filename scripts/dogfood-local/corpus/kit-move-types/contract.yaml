@@ -1,0 +1,32 @@
+contract_id: ic-20261224-kitmov
+version: "1.0.0"
+original_ask: "Move the navigation, form and page types into their own app modules."
+in_scope:
+  - "Navigation, form and page types are exported from their own modules"
+  - "Type generation follows the new locations"
+out_of_scope:
+  - "Service worker support"
+constraints:
+  - source: user-stated
+    rule: "Never add a runtime dependency"
+    priority: critical
+acceptance_criteria:
+  - id: ac-1
+    description: "Each moved type can be imported from its new module"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  allowed_paths:
+    - ".changeset/"
+    - "documentation"
+    - "./packages/kit/scripts"
+    - "packages/kit/src"
+    - "packages/kit/test/"
+    - "packages/kit/tsconfig.json"
+    - "packages/kit/types"
+  allow_new_dependencies: false

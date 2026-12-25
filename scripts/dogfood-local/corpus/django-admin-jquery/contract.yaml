@@ -1,0 +1,28 @@
+contract_id: ic-20261224-djjqry
+version: "1.0.0"
+original_ask: "Update the jQuery copy bundled with the admin."
+in_scope:
+  - "The bundled jQuery source moves to the new version"
+  - "Docs and release notes name the new version"
+out_of_scope:
+  - "Changes to admin templates"
+constraints:
+  - source: AGENTS.md
+    rule: "Never edit minified files by hand"
+    priority: high
+acceptance_criteria:
+  - id: ac-1
+    description: "The admin loads the updated jQuery without errors"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  allowed_paths:
+    - "**/vendor/jquery/*"
+    - "docs/**"
+  protected_paths:
+    - "**/*.min.js"

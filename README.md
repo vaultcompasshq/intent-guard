@@ -404,6 +404,7 @@ pnpm test      # builds first, then schema + core + skill + cli + examples/integ
 pnpm dogfood:cursor-hooks   # Cursor rule + hook install pass/fail fixture
 pnpm dogfood:claude-hooks   # Claude Code SessionStart/Stop lifecycle fixture
 pnpm build
+pnpm dogfood:local --compare   # built CLI against a recorded corpus of real path sets
 pnpm release:smoke
 pnpm validate:public-repos
 pnpm intent-guard:install-skills   # copy skills to ~/.cursor/skills

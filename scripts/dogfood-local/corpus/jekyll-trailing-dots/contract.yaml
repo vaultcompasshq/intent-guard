@@ -1,0 +1,28 @@
+contract_id: ic-20261224-jekdot
+version: "1.0.0"
+original_ask: "Generate the right URL for files whose basename ends in dots."
+in_scope:
+  - "Documents, pages and static files strip trailing dots from the basename"
+  - "Tests cover posts, pages and collections"
+out_of_scope:
+  - "Changes to the Liquid filters"
+constraints:
+  - source: user-stated
+    rule: "Do not change the include tag"
+    priority: critical
+acceptance_criteria:
+  - id: ac-1
+    description: "A page with a trailing dot in its basename gets a working permalink"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  allowed_paths:
+    - "features/*.feature"
+    - "lib/jekyll/*.rb"
+    - "test/*.rb"
+    - "test/source/**/*.m*"

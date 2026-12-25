@@ -1,0 +1,22 @@
+contract_id: ic-20261224-synshp
+version: "1.0.0"
+original_ask: "Change the parser and nothing else."
+in_scope:
+  - "Parser behaviour"
+out_of_scope: []
+constraints: []
+acceptance_criteria:
+  - id: ac-1
+    description: "The parser accepts the new input"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  allowed_paths:
+    - "src/**"
+  protected_paths:
+    - "secrets/**"

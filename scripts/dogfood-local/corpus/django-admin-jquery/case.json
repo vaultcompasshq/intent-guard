@@ -1,0 +1,22 @@
+{
+  "source": {
+    "kind": "commit",
+    "repository": "django/django",
+    "license": "BSD-3-Clause",
+    "sha": "75c356457b9c742933124e6dc2eb7422135c5c30",
+    "summary": "Fixed #37511 -- Updated admin's jQuery to 3.8.0."
+  },
+  "sets": [
+    {
+      "name": "commit",
+      "note": "One file is both allowed and protected, and protected wins. Its neighbour differs only in the .min part of the name.",
+      "expect": { "verdict": "blocked", "by": ["protected_paths"] },
+      "paths": [
+        "django/contrib/admin/static/admin/js/vendor/jquery/jquery.js",
+        "django/contrib/admin/static/admin/js/vendor/jquery/jquery.min.js",
+        "docs/ref/contrib/admin/index.txt",
+        "docs/releases/6.2.txt"
+      ]
+    }
+  ]
+}

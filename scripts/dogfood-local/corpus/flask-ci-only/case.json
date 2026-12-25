@@ -1,0 +1,42 @@
+{
+  "source": {
+    "kind": "commit",
+    "repository": "pallets/flask",
+    "license": "BSD-3-Clause",
+    "sha": "0109e496f6ca68de29480fe6413e81b1d3f86aa9",
+    "summary": "use uv"
+  },
+  "sets": [
+    {
+      "name": "commit",
+      "note": "The commit of flask-use-uv under a contract that allows no dependency change. pyproject.toml, uv.lock and everything under requirements/ are dependency files; tox.ini and the workflows are not.",
+      "expect": { "verdict": "blocked", "by": ["allow_new_dependencies"] },
+      "paths": [
+        ".github/workflows/lock.yaml",
+        ".github/workflows/pre-commit.yaml",
+        ".github/workflows/publish.yaml",
+        ".github/workflows/tests.yaml",
+        ".gitignore",
+        ".pre-commit-config.yaml",
+        ".readthedocs.yaml",
+        "pyproject.toml",
+        "requirements/build.in",
+        "requirements/build.txt",
+        "requirements/dev.in",
+        "requirements/dev.txt",
+        "requirements/docs.in",
+        "requirements/docs.txt",
+        "requirements/tests-dev.txt",
+        "requirements/tests-min.in",
+        "requirements/tests-min.txt",
+        "requirements/tests.in",
+        "requirements/tests.txt",
+        "requirements/typing.in",
+        "requirements/typing.txt",
+        "src/flask/app.py",
+        "tox.ini",
+        "uv.lock"
+      ]
+    }
+  ]
+}

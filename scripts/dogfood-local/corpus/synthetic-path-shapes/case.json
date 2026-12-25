@@ -1,0 +1,30 @@
+{
+  "source": {
+    "kind": "synthetic",
+    "note": "Hand-written. Path spellings git never prints but a caller of --paths can type, and names outside ASCII."
+  },
+  "sets": [
+    {
+      "name": "parent segment",
+      "note": "Names a protected file in a form no glob matches, so the run is refused rather than judged.",
+      "expect": { "verdict": "refused", "by": [] },
+      "paths": ["src/../secrets/key.txt"]
+    },
+    {
+      "name": "leading dot slash",
+      "expect": { "verdict": "ok", "by": [] },
+      "paths": ["./src/parser.js"]
+    },
+    {
+      "name": "other case",
+      "note": "Matching is case-sensitive.",
+      "expect": { "verdict": "blocked", "by": ["allowed_paths"] },
+      "paths": ["SRC/parser.js"]
+    },
+    {
+      "name": "names outside ASCII",
+      "expect": { "verdict": "blocked", "by": ["allowed_paths"] },
+      "paths": ["src/caf\u00e9/\u65e5\u672c.js", "docs/caf\u00e9.md"]
+    }
+  ]
+}

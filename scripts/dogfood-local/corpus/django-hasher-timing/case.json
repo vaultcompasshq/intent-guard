@@ -1,0 +1,22 @@
+{
+  "source": {
+    "kind": "commit",
+    "repository": "django/django",
+    "license": "BSD-3-Clause",
+    "sha": "5d8645857936c142a3973694799c52165e2bdcdb",
+    "summary": "Fixed CVE-2024-39329 -- Standarized timing of verify_password() when checking unusuable passwords."
+  },
+  "sets": [
+    {
+      "name": "commit",
+      "note": "In scope through an exact file, single-character wildcards and a directory, and exactly at the file limit. The change is inside the auth package but leaves its backends alone.",
+      "expect": { "verdict": "ok", "by": [] },
+      "paths": [
+        "django/contrib/auth/hashers.py",
+        "docs/releases/4.2.14.txt",
+        "docs/releases/5.0.7.txt",
+        "tests/auth_tests/test_hashers.py"
+      ]
+    }
+  ]
+}

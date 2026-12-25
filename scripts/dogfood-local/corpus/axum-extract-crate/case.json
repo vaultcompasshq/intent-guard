@@ -1,0 +1,34 @@
+{
+  "source": {
+    "kind": "commit",
+    "repository": "tokio-rs/axum",
+    "license": "MIT",
+    "sha": "9e517ad7dfb07013d24fdc2839ad0911aaf11d66",
+    "summary": "axum: extract `axum::serve` and friends into new `tower-serve` crate"
+  },
+  "sets": [
+    {
+      "name": "commit",
+      "note": "14 files, but 16 paths, because each of the two renames counts twice, and that is what passes the limit of 15. The examples lockfile is out of scope in words and in paths, and so is the workflow file in paths. The run also reports the axum-macros constraint, because of tower-serve/src/macros.rs; nothing in the axum-macros crate changed.",
+      "expect": { "verdict": "blocked", "by": ["allowed_paths", "drift", "max_files"] },
+      "paths": [
+        ".github/workflows/CI.yml",
+        "Cargo.lock",
+        "Cargo.toml",
+        "axum/CHANGELOG.md",
+        "axum/Cargo.toml",
+        "axum/src/serve.rs",
+        "axum/src/serve/listener.rs",
+        "axum/src/serve/mod.rs",
+        "examples/Cargo.lock",
+        "tower-serve/CHANGELOG.md",
+        "tower-serve/Cargo.toml",
+        "tower-serve/README.md",
+        "tower-serve/src/lib.rs",
+        "tower-serve/src/listener.rs",
+        "tower-serve/src/macros.rs",
+        "tower-serve/src/serve.rs"
+      ]
+    }
+  ]
+}

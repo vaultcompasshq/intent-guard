@@ -1,0 +1,17 @@
+{
+  "source": {
+    "kind": "commit",
+    "repository": "jekyll/jekyll",
+    "license": "MIT",
+    "sha": "7e79b9df923010c81db11b60808443da4477875c",
+    "summary": "added a plus to permalink"
+  },
+  "sets": [
+    {
+      "name": "commit",
+      "note": "A directory named with a character that is special in a regular expression.",
+      "expect": { "verdict": "ok", "by": [] },
+      "paths": ["test/source/+/foo.md", "test/test_page.rb"]
+    }
+  ]
+}

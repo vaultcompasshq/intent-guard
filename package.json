@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "build": "pnpm -r build",
-    "test": "pnpm validate:portfolio-names && pnpm build && pnpm -r test && vitest run examples/validate-action.test.ts examples/validate-examples.test.ts examples/validate-integrations.test.ts examples/validate-offline-lifecycle.test.ts scripts/tests/release-kind.test.mjs scripts/tests/action-hardening-drift.test.mjs scripts/tests/check-public-hygiene.test.mjs scripts/tests/coauthor-trailer.test.mjs scripts/tests/hash-blocklist.test.mjs scripts/tests/workflow-pins.test.mjs",
+    "test": "pnpm validate:portfolio-names && pnpm build && pnpm -r test && vitest run examples/validate-action.test.ts examples/validate-examples.test.ts examples/validate-integrations.test.ts examples/validate-offline-lifecycle.test.ts scripts/tests/release-kind.test.mjs scripts/tests/action-hardening-drift.test.mjs scripts/tests/check-public-hygiene.test.mjs scripts/tests/coauthor-trailer.test.mjs scripts/tests/dogfood-local.test.mjs scripts/tests/hash-blocklist.test.mjs scripts/tests/workflow-pins.test.mjs",
     "typecheck": "pnpm -r typecheck",
     "lint": "node scripts/check-public-hygiene.mjs",
     "release:smoke": "pnpm build && node scripts/release-smoke.mjs",
@@ -34,7 +34,8 @@
     "intent-guard:install-skills": "bash integrations/superpowers/install-skills.sh",
     "dogfood:cursor-hooks": "pnpm build && node scripts/dogfood-cursor-hooks.mjs",
     "dogfood:claude-hooks": "pnpm build && node scripts/dogfood-claude-hooks.mjs",
-    "dogfood:budget": "pnpm build && node scripts/dogfood-budget.mjs"
+    "dogfood:budget": "pnpm build && node scripts/dogfood-budget.mjs",
+    "dogfood:local": "node scripts/dogfood-local.mjs"
   },
   "engines": {
     "node": ">=20"
