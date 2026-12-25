@@ -34,8 +34,9 @@ Flags:
   --project <root>           Project root (default: .)
   --protected-path <glob>    Add a glob to budget.protected_paths (repeatable)
   --protect-agent-files      Add the agent instruction files (AGENTS.md,
-                             CLAUDE.md, GEMINI.md, editor rule directories)
-                             to budget.protected_paths
+                             CLAUDE.md, GEMINI.md, editor rule directories,
+                             Copilot instructions, .cursorrules) to
+                             budget.protected_paths
   --dry-run                  Print the draft without writing it
   --verbose                  Say on stderr which near-duplicate rule each
                              kept rule replaced

@@ -1,4 +1,15 @@
 /**
+ * Well-known instruction files of other tools that this tool does not itself
+ * read. The rest of the list below is what the loaders read; anything listed
+ * beyond that is named here, and tests/agent-files.test.ts holds it.
+ */
+export const EXTRA_AGENT_INSTRUCTION_GLOBS: readonly string[] = [
+  ".github/copilot-instructions.md",
+  ".github/instructions/**",
+  ".cursorrules",
+];
+
+/**
  * Agent instruction files, as `protected_paths` globs to SUGGEST. extract
  * writes them into a draft only under --protect-agent-files, and import-spec
  * never does.
@@ -21,6 +32,7 @@ export const AGENT_INSTRUCTION_GLOBS: readonly string[] = [
   ".cursor/rules/**",
   ".continue/rules/**",
   ".kiro/steering/**",
+  ...EXTRA_AGENT_INSTRUCTION_GLOBS,
 ];
 
 /**

@@ -252,8 +252,9 @@ name of a top-level directory (`packages` becomes `packages/**`). A URL,
 ### Agent instruction files
 
 A file that tells a coding agent how to behave is a control, and a change can
-rewrite it along with the code it governs. These globs cover the ones Intent
-Guard reads:
+rewrite it along with the code it governs. The first six of these globs cover
+the files Intent Guard reads; the last three are other tools' instruction files
+that Intent Guard does not read itself:
 
 - `**/AGENTS.md`
 - `**/CLAUDE.md`
@@ -261,6 +262,9 @@ Guard reads:
 - `.cursor/rules/**`
 - `.continue/rules/**`
 - `.kiro/steering/**`
+- `.github/copilot-instructions.md`
+- `.github/instructions/**`
+- `.cursorrules`
 
 `extract` suggests them for `budget.protected_paths` and writes them only when
 asked:
@@ -270,9 +274,9 @@ asked:
   `suggested_protected_paths`, and one stderr line reads
   `suggestion: budget.protected_paths could be ... (agent instruction files; not written; pass --protect-agent-files to write them)`.
   A glob counts as protected only when `budget.protected_paths` holds that
-  exact string. When all six are there, the field is empty and the line is not
+  exact string. When all nine are there, the field is empty and the line is not
   printed.
-- With it, all six are written, whether or not the files exist, so a change
+- With it, all nine are written, whether or not the files exist, so a change
   that adds the first one is blocked too. `--protected-path` values come
   first, in the order given, and a glob that appears twice is written once.
   `suggested_protected_paths` is then empty and the stderr line is not
@@ -290,7 +294,7 @@ one is added, protect the link's target as well with `--protected-path`.
 Only these spellings match. Globs are case-sensitive, so a file named
 `Gemini.md` or `agents.md` is not protected, even where the filesystem would
 open it as the canonical name; add it with `--protected-path`. The first three
-match at any depth, the three directories only at the repository root.
+match at any depth, the other six only at the repository root.
 
 A protected path blocks every change to it. When the work is to edit an agent
 instruction file, draft that contract without the flag.

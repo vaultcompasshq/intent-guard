@@ -23,3 +23,6 @@ budget:
     - ".cursor/rules/**"
     - ".continue/rules/**"
     - ".kiro/steering/**"
+    - ".github/copilot-instructions.md"
+    - ".github/instructions/**"
+    - ".cursorrules"

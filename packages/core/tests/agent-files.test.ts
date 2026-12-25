@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
 import type { IntentContract } from "@vaultcompass/intent-guard-schema";
-import { AGENT_INSTRUCTION_GLOBS, protectAgentFiles } from "../src/agent-files.js";
+import {
+  AGENT_INSTRUCTION_GLOBS,
+  EXTRA_AGENT_INSTRUCTION_GLOBS,
+  protectAgentFiles,
+} from "../src/agent-files.js";
 import { evaluateBudget, matchesGlob } from "../src/budget.js";
 import { validateProtectedPathFlag } from "../src/budget-paths.js";
 import { DEFAULT_CONSTRAINT_FILES, loadAllConstraints, loadCursorRules } from "../src/constraints.js";
@@ -27,7 +31,7 @@ function gateAction(path: string): string {
 }
 
 describe("the agent instruction file list", () => {
-  it("is exactly the six decided globs, in order", () => {
+  it("is exactly the nine decided globs, in order", () => {
     expect(AGENT_INSTRUCTION_GLOBS).toEqual([
       "**/AGENTS.md",
       "**/CLAUDE.md",
@@ -35,6 +39,9 @@ describe("the agent instruction file list", () => {
       ".cursor/rules/**",
       ".continue/rules/**",
       ".kiro/steering/**",
+      ".github/copilot-instructions.md",
+      ".github/instructions/**",
+      ".cursorrules",
     ]);
   });
 
@@ -46,13 +53,22 @@ describe("the agent instruction file list", () => {
 
   // A file or directory added to a loader fails here until somebody decides
   // whether it belongs on the list too.
-  it("covers exactly the files the constraint loader and the rules audit read", () => {
+  it("covers the files the constraint loader and the rules audit read, plus the named extras", () => {
     const directories = DIRECTORY_SOURCES.map((source) => `${source.dir}/**`);
     const audited = [...FILE_SOURCES.map((source) => `**/${source.path}`), ...directories];
-    expect([...audited].sort()).toEqual([...AGENT_INSTRUCTION_GLOBS].sort());
-    expect([...DEFAULT_CONSTRAINT_FILES.map((name) => `**/${name}`), ...directories].sort()).toEqual(
-      [...AGENT_INSTRUCTION_GLOBS].sort(),
-    );
+    const loaded = [...DEFAULT_CONSTRAINT_FILES.map((name) => `**/${name}`), ...directories];
+    const listed = [...AGENT_INSTRUCTION_GLOBS].sort();
+    expect([...audited, ...EXTRA_AGENT_INSTRUCTION_GLOBS].sort()).toEqual(listed);
+    expect([...loaded, ...EXTRA_AGENT_INSTRUCTION_GLOBS].sort()).toEqual(listed);
+  });
+
+  // Written out, so that one more extra is a change somebody makes here too.
+  it("names exactly three extras, files of other tools that no loader reads", () => {
+    expect(EXTRA_AGENT_INSTRUCTION_GLOBS).toEqual([
+      ".github/copilot-instructions.md",
+      ".github/instructions/**",
+      ".cursorrules",
+    ]);
   });
 
   // loadCursorRules names its directory in code, not in a list, so read it
@@ -79,10 +95,9 @@ describe("the agent instruction file list", () => {
     write(".continue/rules/style.md", "- Never edit the continue ledger\n");
     write(".kiro/steering/product.md", "- Never edit the kiro ledger\n");
     const decoys = [
-      ".cursorrules",
       ".windsurfrules",
+      ".windsurf/rules/a.md",
       ".clinerules",
-      ".github/copilot-instructions.md",
       "AGENTS.override.md",
       "CLAUDE.local.md",
     ];
@@ -130,6 +145,10 @@ describe("the agent instruction file list against the gate's matcher", () => {
     [".cursor/rules", ".cursor/rules/**"],
     [".continue/rules/style.md", ".continue/rules/**"],
     [".kiro/steering/product.md", ".kiro/steering/**"],
+    [".github/copilot-instructions.md", ".github/copilot-instructions.md"],
+    [".github/instructions/a.instructions.md", ".github/instructions/**"],
+    [".github/instructions/team/a.instructions.md", ".github/instructions/**"],
+    [".cursorrules", ".cursorrules"],
   ])("blocks %s, by %s alone", (path, glob) => {
     expect(matching(path)).toEqual([glob]);
     expect(gateAction(path)).toBe("hard_block");
@@ -145,6 +164,13 @@ describe("the agent instruction file list against the gate's matcher", () => {
     ".continue/config.yaml",
     ".kiro/specs/export/requirements.md",
     "docs/superpowers/plans/2026-09-02-csv-export.md",
+    ".github/copilot-instructions.md.bak",
+    "docs/.github/copilot-instructions.md",
+    "sub/.cursorrules",
+    ".cursorrules.bak",
+    ".github/instructionsX/a",
+    ".github/workflows/ci.yml",
+    ".GitHub/copilot-instructions.md",
   ])("does not match the near miss %s", (path) => {
     expect(matching(path)).toEqual([]);
     expect(gateAction(path)).toBe("ok");
@@ -178,6 +204,9 @@ describe("protectAgentFiles", () => {
       ".cursor/rules/**",
       ".continue/rules/**",
       ".kiro/steering/**",
+      ".github/copilot-instructions.md",
+      ".github/instructions/**",
+      ".cursorrules",
     ]);
   });
 });

@@ -12,13 +12,16 @@ const execFileAsync = promisify(execFile);
 
 // Written out here rather than imported, so that a change to the list in core
 // has to be made on purpose in the test of what a user sees.
-const SIX = [
+const NINE = [
   "**/AGENTS.md",
   "**/CLAUDE.md",
   "**/GEMINI.md",
   ".cursor/rules/**",
   ".continue/rules/**",
   ".kiro/steering/**",
+  ".github/copilot-instructions.md",
+  ".github/instructions/**",
+  ".cursorrules",
 ];
 const ASK = "Add a CSV export button in src/report/. No new API endpoints. Verify file downloads.";
 const LINE_START = "suggestion: budget.protected_paths could be ";
@@ -146,13 +149,13 @@ function importProject(): string {
 }
 
 describe("extract without --protect-agent-files", () => {
-  it("suggests the six globs in JSON and in one stderr line that names the flag", async () => {
+  it("suggests the nine globs in JSON and in one stderr line that names the flag", async () => {
     const dir = tmpProject();
     const res = await run("extract-cli.js", ["--project", dir, "--text", ASK, "--dry-run"]);
     expect(res.code).toBe(0);
-    expect(JSON.parse(res.stdout).suggested_protected_paths).toEqual(SIX);
+    expect(JSON.parse(res.stdout).suggested_protected_paths).toEqual(NINE);
     expect(suggestionLines(res.stderr)).toEqual([
-      `${LINE_START}${SIX.join(", ")} (agent instruction files; not written; pass --protect-agent-files to write them)`,
+      `${LINE_START}${NINE.join(", ")} (agent instruction files; not written; pass --protect-agent-files to write them)`,
     ]);
   });
 
@@ -180,7 +183,7 @@ describe("extract without --protect-agent-files", () => {
     expect(pinned(out.contract_yaml)).toBe(
       `${EXTRACT_DRAFT}budget:\n  protected_paths:\n    - src/legacy/**\n    - src/legacy/**\n`,
     );
-    expect(out.suggested_protected_paths).toEqual(SIX);
+    expect(out.suggested_protected_paths).toEqual(NINE);
   });
 });
 
@@ -198,18 +201,18 @@ describe("what the draft already protects is not suggested again", { timeout: 60
   const FLAG = "pass --protect-agent-files to write them";
 
   it("leaves a glob given as --protected-path out of the field and the line", async () => {
-    const rest = SIX.filter((glob) => glob !== "**/AGENTS.md");
+    const rest = NINE.filter((glob) => glob !== "**/AGENTS.md");
     expect(await extract("**/AGENTS.md")).toEqual({ suggested: rest, lines: [line(rest, FLAG)] });
   });
 
-  it("suggests nothing and prints no line when all six were given by hand", async () => {
-    expect(await extract(...SIX)).toEqual({ suggested: [], lines: [] });
+  it("suggests nothing and prints no line when all nine were given by hand", async () => {
+    expect(await extract(...NINE)).toEqual({ suggested: [], lines: [] });
   });
 
   it.each(["src/legacy/**", "./**/AGENTS.md"])(
-    "still suggests all six when the protected path is %s",
+    "still suggests all nine when the protected path is %s",
     async (path) => {
-      expect(await extract(path)).toEqual({ suggested: SIX, lines: [line(SIX, FLAG)] });
+      expect(await extract(path)).toEqual({ suggested: NINE, lines: [line(NINE, FLAG)] });
     },
   );
 
@@ -222,7 +225,7 @@ describe("what the draft already protects is not suggested again", { timeout: 60
     );
     const res = await run("import-spec-cli.js", ["--project", dir, "--from", "superpowers", "--dry-run"]);
     expect(res.code).toBe(0);
-    const rest = SIX.filter((glob) => glob !== "**/CLAUDE.md");
+    const rest = NINE.filter((glob) => glob !== "**/CLAUDE.md");
     expect(JSON.parse(res.stdout).suggested_protected_paths).toEqual(rest);
     expect(suggestionLines(res.stderr)).toEqual([
       line(rest, "add them to the draft's budget before freeze to accept"),
@@ -240,29 +243,29 @@ describe("extract --protect-agent-files", { timeout: 60_000 }, () => {
     return { dir, res, out, written };
   }
 
-  it("writes all six globs for a repository that has none of the files, and suggests nothing", async () => {
+  it("writes all nine globs for a repository that has none of the files, and suggests nothing", async () => {
     const { res, out, written } = await draft("--protect-agent-files");
     expect(out.loaded_constraint_files).toEqual([]);
     expect(out.valid).toBe(true);
-    expect(written.budget).toEqual({ protected_paths: SIX });
+    expect(written.budget).toEqual({ protected_paths: NINE });
     expect(out.suggested_protected_paths).toEqual([]);
     expect(suggestionLines(res.stderr)).toEqual([]);
   });
 
   it("puts --protected-path values first, whichever flag came first", async () => {
     const paths = ["--protected-path", "src/legacy/**", "--protected-path", "config/**"];
-    const expected = { protected_paths: ["src/legacy/**", "config/**", ...SIX] };
+    const expected = { protected_paths: ["src/legacy/**", "config/**", ...NINE] };
     expect((await draft("--protect-agent-files", ...paths)).written.budget).toEqual(expected);
     expect((await draft(...paths, "--protect-agent-files")).written.budget).toEqual(expected);
   });
 
   it("writes each glob once when the flag is given twice or a --protected-path repeats one", async () => {
     const twice = await draft("--protect-agent-files", "--protect-agent-files");
-    expect(twice.written.budget.protected_paths).toEqual(SIX);
+    expect(twice.written.budget.protected_paths).toEqual(NINE);
     const repeated = await draft("--protected-path", "**/CLAUDE.md", "--protect-agent-files");
     expect(repeated.written.budget.protected_paths).toEqual([
       "**/CLAUDE.md",
-      ...SIX.filter((glob) => glob !== "**/CLAUDE.md"),
+      ...NINE.filter((glob) => glob !== "**/CLAUDE.md"),
     ]);
   });
 
@@ -273,7 +276,7 @@ describe("extract --protect-agent-files", { timeout: 60_000 }, () => {
     const contract = parse(readFileSync(out.written_path, "utf8"));
     expect(validateIntentContract(contract)).toMatchObject({ valid: true });
     expect(contract.frozen_by).toBe("user");
-    expect(contract.budget).toEqual({ protected_paths: SIX });
+    expect(contract.budget).toEqual({ protected_paths: NINE });
   });
 
   /** A frozen contract from `flags`, and a branch whose one commit adds `file`. */
@@ -315,13 +318,13 @@ describe("extract --protect-agent-files", { timeout: 60_000 }, () => {
 });
 
 describe("import-spec and agent instruction files", () => {
-  it("suggests the six globs in JSON and in one stderr line, and names no flag it does not have", async () => {
+  it("suggests the nine globs in JSON and in one stderr line, and names no flag it does not have", async () => {
     const dir = importProject();
     const res = await run("import-spec-cli.js", ["--project", dir, "--from", "superpowers", "--dry-run"]);
     expect(res.code).toBe(0);
-    expect(JSON.parse(res.stdout).suggested_protected_paths).toEqual(SIX);
+    expect(JSON.parse(res.stdout).suggested_protected_paths).toEqual(NINE);
     expect(suggestionLines(res.stderr)).toEqual([
-      `${LINE_START}${SIX.join(", ")} (agent instruction files; not written; add them to the draft's budget before freeze to accept)`,
+      `${LINE_START}${NINE.join(", ")} (agent instruction files; not written; add them to the draft's budget before freeze to accept)`,
     ]);
   });
 

@@ -893,12 +893,18 @@ by `extract --protect-agent-files`. The list has one copy,
 `packages/core/src/agent-files.ts#AGENT_INSTRUCTION_GLOBS`;
 `packages/core/src/agent-files.ts#protectAgentFiles` adds all of it, whether
 or not the files exist. `import-spec` has no such flag, because a pull request
-runner can import and freeze a spec with nobody reading the draft. In
-`packages/core/tests/agent-files.test.ts`, "covers exactly the files the
-constraint loader and the rules audit read" compares the file lists those two
-declare with this one, "covers every constraint source in the schema that is
-a file in the repository" does the same for the schema, and "is the list
-docs/cli-reference.md states" for the reference. A file a loader names in its
+runner can import and freeze a spec with nobody reading the draft. The list is
+what the loaders read plus
+`packages/core/src/agent-files.ts#EXTRA_AGENT_INSTRUCTION_GLOBS`, instruction
+files of other tools that no loader reads. In
+`packages/core/tests/agent-files.test.ts`, "covers the files the constraint
+loader and the rules audit read, plus the named extras" compares the file
+lists those two declare, with the extras, against this one, "names exactly
+three extras, files of other tools that no loader reads" pins the extras,
+"covers every constraint source in the schema that is a file in the
+repository" compares the schema's sources with those the rules audit
+declares, and "is the list docs/cli-reference.md states" compares the
+reference. A file a loader names in its
 own code is in none of those: "loads none of the decoy agent files a loader
 might start reading" catches it only when the constraint loader reads one of
 the decoys that test writes. The globs match the paths a change touches, so
