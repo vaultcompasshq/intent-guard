@@ -95,6 +95,7 @@ export {
 } from "./extract.js";
 export { formatDriftMessage } from "./format-drift.js";
 export { suggestPathBudgets } from "./path-suggestions.js";
+export { AGENT_INSTRUCTION_GLOBS, protectAgentFiles } from "./agent-files.js";
 export { gitSpawnEnv } from "./git-env.js";
 export {
   initConductor,

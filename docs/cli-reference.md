@@ -188,6 +188,7 @@ separate (`intent-guard-freeze`).
 | `--project <root>` | target project (default `.`) |
 | `--text "<ask>"` | the user's ask (required) |
 | `--protected-path <glob>` | append a glob to `budget.protected_paths` (repeatable; syntax under [Glob syntax](#glob-syntax)) |
+| `--protect-agent-files` | write the [agent instruction files](#agent-instruction-files) into `budget.protected_paths` |
 | `--dry-run` | print the draft JSON, write nothing |
 | `--verbose` | on stderr, name each near-duplicate rule that a kept rule replaced |
 
@@ -197,14 +198,15 @@ than a leading `./`, no surrounding whitespace, and it may not start with `-`
 (so a following flag cannot be swallowed as the value). Only the wildcards
 listed under [Glob syntax](#glob-syntax) are supported; a value with a brace
 group or a character class is rejected here rather than frozen into a
-contract where it would match nothing. Without `--protected-path`, the draft carries no
-`budget` block at all -- a budget is otherwise authored by hand or produced by
+contract where it would match nothing. Without `--protected-path` or
+`--protect-agent-files`, the draft carries no `budget` block at all -- a
+budget is otherwise authored by hand or produced by
 `intent-guard import-spec` from a fenced yaml block in a superpowers spec (see
 [Change budget](#change-budget)).
 
 JSON: `valid`, `written_path`, `frozen` (always false), `next_step`,
-`replaced`, `suggested_allowed_paths`, `prompt_score`, `needs_coaching`,
-`coaching`, `contract_yaml`.
+`replaced`, `suggested_allowed_paths`, `suggested_protected_paths`,
+`prompt_score`, `needs_coaching`, `coaching`, `contract_yaml`.
 
 `original_ask` is the whole ask, whitespace folded. An ask longer than 500
 characters (the schema's limit) keeps as many whole sentences as fit and
@@ -247,6 +249,56 @@ name of a top-level directory (`packages` becomes `packages/**`). A URL,
 `read/write`, and anything the budget matcher could never match (a leading
 `/`, a `..` segment, a brace) are not suggested.
 
+### Agent instruction files
+
+A file that tells a coding agent how to behave is a control, and a change can
+rewrite it along with the code it governs. The first six of these globs cover
+the files Intent Guard reads; the last three are other tools' instruction files
+that Intent Guard does not read itself:
+
+- `**/AGENTS.md`
+- `**/CLAUDE.md`
+- `**/GEMINI.md`
+- `.cursor/rules/**`
+- `.continue/rules/**`
+- `.kiro/steering/**`
+- `.github/copilot-instructions.md`
+- `.github/instructions/**`
+- `.cursorrules`
+
+`extract` suggests them for `budget.protected_paths` and writes them only when
+asked:
+
+- Without `--protect-agent-files` the contract is unchanged. The ones the
+  draft does not already protect are in the JSON field
+  `suggested_protected_paths`, and one stderr line reads
+  `suggestion: budget.protected_paths could be ... (agent instruction files; not written; pass --protect-agent-files to write them)`.
+  A glob counts as protected only when `budget.protected_paths` holds that
+  exact string. When all nine are there, the field is empty and the line is not
+  printed.
+- With it, all nine are written, whether or not the files exist, so a change
+  that adds the first one is blocked too. `--protected-path` values come
+  first, in the order given, and a glob that appears twice is written once.
+  `suggested_protected_paths` is then empty and the stderr line is not
+  printed.
+
+`import-spec` only suggests them, leaving out the ones the spec's budget
+already lists, in the same field and a line that ends
+`add them to the draft's budget before freeze to accept`. It has no flag to
+write them.
+
+The globs match the paths a change touches, so they do not follow symbolic
+links. If an agent instruction file or rules directory is a link, or a link to
+one is added, protect the link's target as well with `--protected-path`.
+
+Only these spellings match. Globs are case-sensitive, so a file named
+`Gemini.md` or `agents.md` is not protected, even where the filesystem would
+open it as the canonical name; add it with `--protected-path`. The first three
+match at any depth, the other six only at the repository root.
+
+A protected path blocks every change to it. When the work is to edit an agent
+instruction file, draft that contract without the flag.
+
 ## intent-guard import-spec / intent-guard-import-spec
 
 Import Spec Kit, Kiro, or superpowers-style artifacts into an unfrozen Intent
@@ -272,10 +324,12 @@ Discovery checks Spec Kit-style `specs/<feature>/spec.md`, `plan.md`,
 `tasks.md`; then superpowers-style `docs/superpowers/`. JSON includes `format`,
 `spec_dir`, `imported_files`, `written_path`, `frozen: false`, `next_step`,
 `review` (`notice`, `in_scope`, `out_of_scope`), `sections`, `warnings`,
-`suggested_allowed_paths`, `replaced`, and `contract_yaml`. `original_ask`
-is the importer's one-line header (`Import <format> spec "<label>" into an
-Intent Guard Intent Contract.`), never the spec body. Near-duplicates merge
-and path budgets are suggested exactly as for `extract`.
+`suggested_allowed_paths`, `suggested_protected_paths` (see
+[Agent instruction files](#agent-instruction-files)), `replaced`, and
+`contract_yaml`. `original_ask` is the importer's one-line header
+(`Import <format> spec "<label>" into an Intent Guard Intent Contract.`),
+never the spec body. Near-duplicates merge and path budgets are suggested
+exactly as for `extract`.
 
 ### Only labelled sections are read
 

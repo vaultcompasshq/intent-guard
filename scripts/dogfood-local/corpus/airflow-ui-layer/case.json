@@ -1,0 +1,52 @@
+{
+  "source": {
+    "kind": "commit",
+    "repository": "apache/airflow",
+    "license": "Apache-2.0",
+    "sha": "1595d97f2dccf5c539e22d626a9a3ef31d95178e",
+    "summary": "Add Flo, the UI's layer over Chakra, with a boundary lint rule"
+  },
+  "sets": [
+    {
+      "name": "commit",
+      "note": "A feature that edits a nested agent instruction file alongside its code. The budget is the one extract --protect-agent-files writes; only the nested AGENTS.md matches it.",
+      "expect": { "verdict": "blocked", "by": ["protected_paths"] },
+      "paths": [
+        "airflow-core/src/airflow/ui/.oxfmtrc.json",
+        "airflow-core/src/airflow/ui/.oxlintrc.json",
+        "airflow-core/src/airflow/ui/AGENTS.md",
+        "airflow-core/src/airflow/ui/libs/flo/README.md",
+        "airflow-core/src/airflow/ui/libs/flo/barrel.test.ts",
+        "airflow-core/src/airflow/ui/libs/flo/index.ts",
+        "airflow-core/src/airflow/ui/libs/flo/ratchet.json",
+        "airflow-core/src/airflow/ui/libs/flo/ratchet.test.ts",
+        "airflow-core/src/airflow/ui/rules/airflow-plugin/flo-boundary.js",
+        "airflow-core/src/airflow/ui/rules/airflow-plugin/flo-boundary.test.js",
+        "airflow-core/src/airflow/ui/rules/airflow-plugin/index.js",
+        "airflow-core/src/airflow/ui/tsconfig.app.json",
+        "airflow-core/src/airflow/ui/vite.config.ts",
+        "contributing-docs/15_node_environment_setup.rst"
+      ]
+    },
+    {
+      "name": "without the agent file",
+      "note": "The same commit less the one protected path, which is what the author would send after splitting the instruction edit out.",
+      "expect": { "verdict": "ok", "by": [] },
+      "paths": [
+        "airflow-core/src/airflow/ui/.oxfmtrc.json",
+        "airflow-core/src/airflow/ui/.oxlintrc.json",
+        "airflow-core/src/airflow/ui/libs/flo/README.md",
+        "airflow-core/src/airflow/ui/libs/flo/barrel.test.ts",
+        "airflow-core/src/airflow/ui/libs/flo/index.ts",
+        "airflow-core/src/airflow/ui/libs/flo/ratchet.json",
+        "airflow-core/src/airflow/ui/libs/flo/ratchet.test.ts",
+        "airflow-core/src/airflow/ui/rules/airflow-plugin/flo-boundary.js",
+        "airflow-core/src/airflow/ui/rules/airflow-plugin/flo-boundary.test.js",
+        "airflow-core/src/airflow/ui/rules/airflow-plugin/index.js",
+        "airflow-core/src/airflow/ui/tsconfig.app.json",
+        "airflow-core/src/airflow/ui/vite.config.ts",
+        "contributing-docs/15_node_environment_setup.rst"
+      ]
+    }
+  ]
+}

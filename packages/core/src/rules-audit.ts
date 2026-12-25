@@ -47,18 +47,20 @@ export interface RulesAuditResult {
   findings: RulesAuditFinding[];
 }
 
-interface RuleSource {
+export interface RuleSource {
   source: ConstraintSource;
   path: string;
 }
 
-const FILE_SOURCES: RuleSource[] = [
+// Exported for tests/agent-files.test.ts, which holds both lists equal to the
+// agent instruction files that extract can protect (agent-files.ts).
+export const FILE_SOURCES: RuleSource[] = [
   { source: "AGENTS.md", path: "AGENTS.md" },
   { source: "CLAUDE.md", path: "CLAUDE.md" },
   { source: "GEMINI.md", path: "GEMINI.md" },
 ];
 
-const DIRECTORY_SOURCES: Array<{
+export const DIRECTORY_SOURCES: Array<{
   source: ConstraintSource;
   dir: string;
   extensions: string[];

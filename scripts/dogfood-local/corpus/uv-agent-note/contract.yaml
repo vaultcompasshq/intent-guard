@@ -1,0 +1,28 @@
+contract_id: ic-20261225-uvnote
+version: "1.0.0"
+original_ask: "Add a note to the agent instructions about variable name shortening. Done when the note is in place."
+in_scope:
+  - "Add a note to the agent instructions about variable name shortening"
+out_of_scope: []
+constraints: []
+acceptance_criteria:
+  - id: ac-1
+    description: "the note is in place"
+    testable: true
+frozen_at: "2026-12-25T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-25T00:00:00Z"
+pivot_log: []
+budget:
+  protected_paths:
+    - "**/AGENTS.md"
+    - "**/CLAUDE.md"
+    - "**/GEMINI.md"
+    - ".cursor/rules/**"
+    - ".continue/rules/**"
+    - ".kiro/steering/**"
+    - ".github/copilot-instructions.md"
+    - ".github/instructions/**"
+    - ".cursorrules"
