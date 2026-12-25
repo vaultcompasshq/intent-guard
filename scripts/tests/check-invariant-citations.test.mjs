@@ -686,6 +686,20 @@ describe('paths written in backticks', () => {
   });
 });
 
+describe('a citation wrapped inside its own words', () => {
+  it.each(['in the\nsame file', 'in the same\nfile', 'in\nthe same file'])('reads %j', (form) => {
+    const text = `Pinned by "does not throw" in ${RUN_TEST} and "gone" ${form}.\n`;
+    expect(allFindings(text, sources)).toHaveLength(1);
+    expect(allFindings(text, sources)[0]).toMatch(/has no test named "gone"$/);
+  });
+
+  it('reads a describe block whose two words are on two lines', () => {
+    expect(allFindings(`Pinned by ${RUN_TEST} (describe\nblock "gone").\n`, sources)).toEqual([
+      `${DOC}:1: ${RUN_TEST} has no test named "gone"`,
+    ]);
+  });
+});
+
 describe('a title after "FILE by"', () => {
   it.each([
     `\`${RUN_TEST}\` by \`does not throw\``,

@@ -86,7 +86,7 @@ const TEST_FILE = new RegExp(`^${TEST_PATH}$`);
 const TEST_MENTION = new RegExp(String.raw`(?<![\w./-])(${TEST_PATH})(?![\w/-])`, 'g');
 // "title" in FILE, "title", also in FILE, and "title" in the same file.
 const NAME_IN_FILE = new RegExp(
-  String.raw`[ \t\n]+(also[ \t]*(?:\n[ \t]*)?)?in[ \t]*(?:\n[ \t]*)?(?:${'`'}?(${TEST_PATH})|(the same file))`,
+  String.raw`[ \t\n]+(also[ \t]*(?:\n[ \t]*)?)?in[ \t]*(?:\n[ \t]*)?(?:${'`'}?(${TEST_PATH})|(the(?:[ \t]+|[ \t]*\n[ \t]*)same(?:[ \t]+|[ \t]*\n[ \t]*)file))`,
   'g'
 );
 // FILE by "title" and FILE by `title`: the title is not directly beside the
@@ -802,7 +802,7 @@ function titleCloseAfter(text, open) {
 // as the title of a runnable test or describe block in that file.
 export function titlesAfterFile(text, from) {
   const rest = text.slice(from);
-  const lead = rest.match(/^(?:'s)?,?[ \t]*(?:\n[ \t]*)?(?:\([ \t]*(?:describe block[ \t]*(?:\n[ \t]*)?)?)?"/);
+  const lead = rest.match(/^(?:'s)?,?[ \t]*(?:\n[ \t]*)?(?:\([ \t]*(?:describe(?:[ \t]+|[ \t]*\n[ \t]*)block[ \t]*(?:\n[ \t]*)?)?)?"/);
   if (!lead) {
     return [];
   }
