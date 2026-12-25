@@ -1031,8 +1031,8 @@ block again, as they did in 1.9.0. That check is in
 `packages/core/src/drift.ts#scoreDrift`, in the out_of_scope loop; when there is
 other evidence, the full
 strength counts, name tokens included.
-Constraints are never demoted and keep the 1.9.0 strength (the constraint loop
-of the same function).
+Constraints are never demoted for a file name (the constraint loop of the same
+function). The cap in the next section does apply to them.
 
 Matchers are built from `packages/core/src/tokenize.ts#prohibitedSubject`, the
 rule without its leading negation;
@@ -1284,6 +1284,59 @@ in `examples/validate-integrations.test.ts`; setting the devDependency back
 to 1.2.1 turns it red. The other three gate devDependencies have no test,
 because their pins live in the conductor action's defaults; CONTRIBUTING
 says each pin change moves them.
+
+## One loosely contained word of a longer rule is a partial match
+
+`packages/core/src/tokenize.ts#tokensMatch` accepts containment either way
+from four characters, so the path word `auth` matches the rule word
+`authentication`. Until issue 227 that one word was coverage 0.5 of a
+two-word rule, a strong match, and blocked.
+`packages/core/src/tokenize.ts#capLoneContainedWord` now runs on the result of
+`packages/core/src/tokenize.ts#matchStrength`, in both loops of
+`packages/core/src/drift.ts#scoreDrift`, and returns partial for a strong
+match when both of these hold:
+
+- the only evidence is one word of the rule, and no target word equals it or
+  is its prefix stem (`packages/core/src/tokenize.ts#sameOrPrefixStem`: one
+  word starts the other, with at most
+  `packages/core/src/tokenize.ts#MAX_STEM_LEFTOVER` characters left over);
+- the rule has two or more words once a verb of
+  `packages/core/src/tokenize.ts#LEADING_ACTION_VERBS` that opens it is set
+  aside. The verb is read from the first word after the negation as written,
+  so "the update service" keeps `update`. "change" is not in the list because
+  it is in `packages/core/src/tokenize.ts#STOPWORDS` and is never a word of a
+  rule.
+
+The words are the ones left after in_scope subtraction, the same set coverage
+is measured on. An out_of_scope item with a slash hit, or one that names the
+changed file under `packages/core/src/tokenize.ts#namesChangedFile` or
+`packages/core/src/tokenize.ts#mentionsChangedBasename`, has more evidence
+than the word and is not capped.
+
+It only narrows. It returns its input unless that is strong, and then it
+returns strong or partial, whatever the thresholds are. The per-rule finding
+stays, with the same `matched` and the same fingerprint. The one finding that
+can go is `ac_divergence`, which is derived from strong out_of_scope matches.
+`tokensMatch` is unchanged, because it also decides in_scope subtraction, and
+a stricter match there would subtract less and could block what passed.
+
+One exact word of a two-word rule is still strong: "Never add a runtime
+dependency" blocks on a directory named `runtime`. That is the second question
+of issue 227 and is not decided.
+
+Pinned by `packages/core/tests/match-strength.test.ts`: "reports a critical
+constraint as possible and does not block: %s against %s", "reports an
+out_of_scope item as possible and does not block: %s against %s", "does not
+block on the out_of_scope item extract drafts from the ask of issue 227",
+"applies whatever strong_coverage is set to", "still blocks a critical
+constraint on %s: %s against %s", "still blocks an out_of_scope item on %s: %s
+against %s", "still blocks an out_of_scope item that names the changed file",
+"does not count a constraint noise word as a second piece of evidence", "sets
+a leading %s aside, so a rule with one word after it still blocks" and "only
+narrows: over the dogfood corpus and these pairs, no finding appears,
+disappears or gets stronger". Mutations run on 2026-12-24 against that file:
+not setting the verb aside turns 10 red; capping one-word rules too turns 13
+red; no prefix stem turns 2 red.
 
 ## SKILL.md commands run from an installed package
 

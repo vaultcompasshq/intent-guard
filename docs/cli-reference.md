@@ -70,6 +70,34 @@ increment, when the constraint's `source` is a prose rules file (`CLAUDE.md`,
 capped finding carries `advisory: true` on `finding_details`. See
 `intent-guard check` below.
 
+**Which words match.** A word of the rule matches a word of the path, a
+path-category token or a word of a signal when the two are equal, or when
+either one contains the other and the shorter has at least four characters.
+So `migrations` matches `migration`, `lockfile` matches `lock`, and
+`authentication` matches `auth`. A containment match is a prefix stem when
+the shorter word starts the longer one and at most four characters are left
+over (`migration` in `migrations`, `lock` in `lockfile`); any other
+containment match is loose (`auth` in `authentication`, `test` in
+`attestation`).
+
+**One loosely contained word of a longer rule does not block.** When the only
+evidence for a `strong` match is one loosely contained word, and the rule has
+two or more words, the match is recorded as `partial` instead. "Do not change
+the authentication backends" against `django/contrib/auth/hashers.py` is
+reported as possibly at risk and scores 0; against
+`django/contrib/auth/backends.py` two words match and it blocks. A verb that
+opens the rule after its "do not" or "never" (modify, touch, edit, alter,
+update, rewrite, remove, delete) is not counted as one of the two words, and
+"change" never counts, so "Do not modify authentication" still blocks on
+`src/auth/session.ts`. An out_of_scope item that writes out a path or names
+the changed file is not affected. This applies to constraints and to
+out_of_scope items, whatever `strong_coverage` is set to, and it only lowers
+a match.
+
+**One exact word of a two-word rule is still `strong`.** "Never add a runtime
+dependency" blocks a change under `src/runtime/`, because one word of two is
+coverage 0.5.
+
 **An out_of_scope match whose only evidence is a file-name keyword is not
 counted.** A rule "Do not change sync" and a changed
 `src/components/SyncStatus.tsx` share only `sync`, from the file name, so the
@@ -84,10 +112,11 @@ match in `--signals`. The pre-commit hook (`check --staged`) and the GitHub
 Action pass no `--signals`, so in those runs a changed path is the only
 evidence there is.
 
-**Constraints are never demoted.** A constraint's match keeps the strength
-it had in 1.9.0, file name included: "Never modify billing" against
-`src/billing.ts` and "Never edit the lockfile" against `pnpm-lock.yaml`
-block.
+**Constraints are never demoted for a file name.** A constraint's match
+counts a word that comes only from the file name: "Never modify billing"
+against `src/billing.ts` and "Never edit the lockfile" against
+`pnpm-lock.yaml` block. The rule above on one loosely contained word does
+apply to constraints.
 
 **The closed file-name rule.** This is the rule an author can rely on to
 guard a file by name. The item is read as written, with markdown backslash

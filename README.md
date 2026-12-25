@@ -49,8 +49,10 @@ when a keyword inside a changed file's name ("sync" in `SyncStatus.tsx`) is
 the only evidence, the finding is reported as possible and not counted. Any
 other evidence (a directory, a path the item writes out, a word naming the
 file exactly, such as `Dockerfile` or `.env.local`) keeps the full strength.
-Constraints are never demoted. The hook and the Action pass no signals, so
-there a path is the only evidence. See
+Constraints are never demoted for a file name. For both, one word found only
+inside a longer word of the rule (`auth` in "authentication") is reported as
+possible when the rule has other words too. The hook and the Action pass no
+signals, so there a path is the only evidence. See
 [the drift rules](docs/cli-reference.md#unified-intent-guard).
 
 What it does not do is read the diff. It sees which files a change touched,
