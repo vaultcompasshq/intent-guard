@@ -14,7 +14,7 @@ Conductor is the intent-fidelity layer for AI-assisted development: Intent Contr
 | 2 | [README.md](./README.md) | Product overview, package layout, dev commands |
 | 3 | [docs/schemas/directory-layout.md](./docs/schemas/directory-layout.md) | What the tool writes, and where |
 | 4 | [docs/release/stability-policy.md](./docs/release/stability-policy.md) | What a version number promises |
-| 5 | [docs/INVARIANTS.md](./docs/INVARIANTS.md) | Action and hygiene claims, each tied to a line |
+| 5 | [docs/INVARIANTS.md](./docs/INVARIANTS.md) | Action and hygiene claims, each tied to named code and tests; `pnpm lint` checks that names cited in the documented forms exist |
 
 Maintainer records (status, backlog, roadmap, design specs, validation runs)
 are deliberately not in this repository. The public content policy has always
@@ -110,6 +110,7 @@ Paste actual test output before claiming tests pass.
 - Do not commit local per-project `.intent-guard/intent-contract.yaml` files here; consuming application repos own their active contracts.
 - Keep examples synthetic. Do not commit customer data, private project specs, API keys, or internal portfolio data.
 - **Never name portfolio products or link to private V&C app repos** in tracked files. Use generic "private downstream app repo" / "downstream integration" wording. Enforce with `pnpm validate:portfolio-names` and `pnpm lint` (hash blocklist, machine paths, em dash and en dash); policy: [docs/release/public-content-policy.md](./docs/release/public-content-policy.md). Maintainer notes belong in gitignored `.local/` or `TODO.local.md` only.
+- `pnpm lint` also fails when `docs/INVARIANTS.md` cites a symbol or key path that its source file does not declare, cites a test title that file does not contain, or cites a line, in one of the forms the check reads or refuses (`scripts/check-invariant-citations.mjs`). Any other wording can pass unread. It shows that a cited name or title exists, not that it is the right one for the claim beside it. The forms are in [CONTRIBUTING.md](./CONTRIBUTING.md), "Citations in docs/INVARIANTS.md".
 - Runtime wiring for downstream products belongs in those downstream repos. This repo should expose packages and documented integration surfaces.
 
 ---
