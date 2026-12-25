@@ -304,6 +304,9 @@ export function scoreDrift(
 
   const { all: target, pathSegs, beyondName, beyondNameSegs } = targetTokens(input);
   const scope = scopeTokens(contract);
+  const namesAChangedFile = (rule: string): boolean =>
+    namesChangedFile(rule, input.changedPaths ?? []) ||
+    mentionsChangedBasename(rule, input.changedPaths ?? []);
 
   // Scope creep: out-of-scope items touched by the work.
   let scopeHits = 0;
@@ -314,8 +317,7 @@ export function scoreDrift(
 
   for (const item of contract.out_of_scope) {
     // Matchers come from what the item prohibits, not its negation word.
-    const subject = prohibitedSubject(item);
-    const discriminating = discriminatingTokens(subject, scope);
+    const discriminating = discriminatingTokens(prohibitedSubject(item), scope);
     const slashHits = slashJoinedPathHits(item, input.changedPaths ?? []);
     const tokenHits =
       discriminating.size === 0
@@ -331,16 +333,14 @@ export function scoreDrift(
         ? "strong"
         : matchStrength(discriminating, matched, thresholds);
     if (coverageStrength === "none") continue;
-    const namesFile =
-      namesChangedFile(item, input.changedPaths ?? []) ||
-      mentionsChangedBasename(item, input.changedPaths ?? []);
+    const namesFile = namesAChangedFile(item);
     // An item that writes out a path or names the changed file has more
     // evidence than the one word, so the cap on a lone contained word is not
     // for it.
     const fullStrength =
       slashHits.length > 0 || namesFile
         ? coverageStrength
-        : capLoneContainedWord(coverageStrength, subject, discriminating, matched, target);
+        : capLoneContainedWord(coverageStrength, discriminating, matched, target);
     // Path matches are preferred over file-name keywords, for out_of_scope
     // items only. When the changed file's own name is the SOLE evidence
     // ("SyncStatus.tsx" against "Do not change sync"), the finding is
@@ -381,8 +381,7 @@ export function scoreDrift(
   let constraintViolation = 0;
   let criticalViolated = false;
   for (const c of contract.constraints) {
-    const subject = prohibitedSubject(c.rule);
-    const discriminating = discriminatingTokens(subject, scope);
+    const discriminating = discriminatingTokens(prohibitedSubject(c.rule), scope);
     const slashHits = slashJoinedPathHits(c.rule, input.changedPaths ?? []);
     const tokenHits =
       discriminating.size === 0 ? [] : intersectingTokens(discriminating, target);
@@ -397,15 +396,25 @@ export function scoreDrift(
     // Constraints have no file-name demotion. The hook and the Action pass
     // no signals, so for a constraint a file name is often the only evidence
     // there is ("Never modify billing" against src/billing.ts).
-    const strength = capLoneContainedWord(
-      matchStrength(discriminating, matched, thresholds, CONSTRAINT_NOISE_TOKENS),
-      subject,
+    const coverageStrength = matchStrength(
+      discriminating,
+      matched,
+      thresholds,
+      CONSTRAINT_NOISE_TOKENS,
+    );
+    if (coverageStrength === "none") continue;
+    const lowered = capLoneContainedWord(
+      coverageStrength,
       discriminating,
       matched,
       target,
       CONSTRAINT_NOISE_TOKENS,
     );
-    if (strength === "none") continue;
+    // The same two exemptions as for an out_of_scope item. The file name is
+    // read only when the cap lowered the match, because reading it is slow.
+    const exempt =
+      lowered !== coverageStrength && (slashHits.length > 0 || namesAChangedFile(c.rule));
+    const strength = exempt ? coverageStrength : lowered;
     const prose = isProseConstraintSource(c.source);
     const priority = knownPriority(c.priority);
     // An unvalidated priority outside the schema enum is not a real
