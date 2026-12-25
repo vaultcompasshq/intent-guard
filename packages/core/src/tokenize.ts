@@ -290,15 +290,68 @@ export function matchStrength(
 ): MatchStrength {
   const strongCoverage = thresholds.strong_coverage ?? 0.5;
   const partialCoverage = thresholds.partial_coverage ?? 0.3;
-  const evidence = matched.filter(
-    (token) => !STOPWORDS.has(token) && !extraNeverEvidence?.has(token),
-  );
+  const evidence = evidenceTokens(matched, extraNeverEvidence);
   if (evidence.length === 0) return "none";
   if (discriminating.size === 0) return "none";
   const coverage = evidence.length / discriminating.size;
   if (coverage >= strongCoverage) return "strong";
   if (coverage >= partialCoverage) return "partial";
   return "none";
+}
+
+/** The matched tokens that can count: no stopword, and none of `extraNeverEvidence`. */
+function evidenceTokens(matched: string[], extraNeverEvidence?: ReadonlySet<string>): string[] {
+  return matched.filter((token) => !STOPWORDS.has(token) && !extraNeverEvidence?.has(token));
+}
+
+// Verbs that say what is prohibited, not what it is prohibited on, when they
+// open a rule: "modify authentication" names one thing. "change" is not here
+// because it is a stopword, so it never becomes a token.
+const LEADING_ACTION_VERBS = new Set([
+  "modify", "touch", "edit", "alter", "update", "rewrite", "remove", "delete",
+]);
+
+const MAX_STEM_LEFTOVER = 4;
+
+/** Equal, or one is a prefix of the other with a short ending left over (lock/lockfile). */
+function sameOrPrefixStem(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
+  return (
+    shorter.length >= 4 &&
+    longer.startsWith(shorter) &&
+    longer.length - shorter.length <= MAX_STEM_LEFTOVER
+  );
+}
+
+/**
+ * Caps a strong match at partial when its only evidence is one loosely
+ * contained word: a word of the rule that some target token matches by
+ * containment alone, neither exactly nor as a prefix stem ("authentication"
+ * against `auth`, "attestation" against `test`). It applies only when the
+ * rule has two or more words once an action verb that opens `subject` is set
+ * aside, so "Do not modify authentication" stays strong on `auth`. It never
+ * raises a strength and never returns "none", whatever the thresholds are.
+ */
+export function capLoneContainedWord<S extends MatchStrength>(
+  strength: S,
+  subject: string,
+  discriminating: ReadonlySet<string>,
+  matched: string[],
+  target: ReadonlySet<string>,
+  extraNeverEvidence?: ReadonlySet<string>,
+): S | "partial" {
+  if (strength !== "strong") return strength;
+  const evidence = evidenceTokens(matched, extraNeverEvidence);
+  // A slash fragment is not a word of `discriminating`, and is not loose.
+  if (evidence.length !== 1 || !discriminating.has(evidence[0])) return strength;
+  for (const token of target) {
+    if (sameOrPrefixStem(evidence[0], token)) return strength;
+  }
+  // The first word as written, so "the update service" keeps "update".
+  const opening = subject.match(/[A-Za-z0-9]+/)?.[0].toLowerCase() ?? "";
+  const setAside = LEADING_ACTION_VERBS.has(opening) && discriminating.has(opening) ? 1 : 0;
+  return discriminating.size - setAside >= 2 ? "partial" : strength;
 }
 
 /** Slash-joined path fragments in `text`, as lowercase whole segments. */

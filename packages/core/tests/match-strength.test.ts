@@ -1,7 +1,9 @@
-import { readFileSync } from "node:fs";
-import { describe, it, expect } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { describe, it, expect, vi } from "vitest";
+import { parse } from "yaml";
 import type { IntentContract } from "@vaultcompass/intent-guard-schema";
-import { scoreDrift, targetTokens } from "../src/drift.js";
+import { scoreDrift, targetTokens, type DriftSignals } from "../src/drift.js";
+import { draftContract } from "../src/extract.js";
 import { findingFingerprint } from "../src/fingerprint.js";
 import {
   matchStrength,
@@ -507,5 +509,199 @@ describe("scoreDrift coverage threshold", () => {
       signals: ["added settings toggle"],
     });
     expect(untouched.categories.scope_creep).toBe(0);
+  });
+});
+
+// Issue 227: a path word found inside a longer rule word ("auth" in
+// "authentication") is weak evidence. When it is all the evidence a rule of
+// two or more words has, the match is partial, not strong.
+describe("one loosely contained word of a longer rule", () => {
+  function asConstraint(rule: string): IntentContract {
+    return contract({
+      in_scope: [],
+      out_of_scope: [],
+      constraints: [{ source: "user-stated", rule, priority: "critical" }],
+    });
+  }
+  function asOutOfScope(rule: string): IntentContract {
+    return contract({ in_scope: [], out_of_scope: [rule] });
+  }
+
+  const NARROWED: [string, string, string][] = [
+    ["Do not change the authentication backends", "django/contrib/auth/hashers.py", "authentication"],
+    ["Do not change the attestation format", "tests/parser.test.ts", "attestation"],
+    ["Do not change important notices", "src/port/listen.ts", "important"],
+    // The verb is set aside only where it leads the rule.
+    ["Do not change the update authentication", "src/auth/session.ts", "authentication"],
+    ["Do not modify the authentication backends or the update service", "src/auth/session.ts", "authentication"],
+  ];
+
+  it.each(NARROWED.slice(0, 4))("reports a critical constraint as possible and does not block: %s against %s", (rule, path, word) => {
+    const result = scoreDrift(asConstraint(rule), { changedPaths: [path] });
+    expect(result.action).toBe("proceed");
+    expect(result.overall).toBe(0);
+    expect(result.categories.constraint_violation).toBe(0);
+    expect(result.finding_details).toEqual([
+      {
+        category: "constraint_violation",
+        rule_id: `constraint_violation:${rule}`,
+        fingerprint: findingFingerprint({
+          contractId: "ic-20260921-match01",
+          ruleId: `constraint_violation:${rule}`,
+          matched: [word],
+        }),
+        message: `possible critical constraint at risk: "${rule}" (matched: ${word})`,
+        matched: [word],
+        strength: "partial",
+      },
+    ]);
+  });
+
+  it.each(NARROWED.slice(0, 4))("reports an out_of_scope item as possible and does not block: %s against %s", (rule, path, word) => {
+    const result = scoreDrift(asOutOfScope(rule), { changedPaths: [path] });
+    expect(result.action).toBe("proceed");
+    expect(result.categories.scope_creep).toBe(0);
+    expect(result.finding_details.map((f) => [f.message, f.strength])).toEqual([
+      [`possible Out-of-scope touched: "${rule}" (matched: ${word})`, "partial"],
+    ]);
+  });
+
+  it("does not block on the out_of_scope item extract drafts from the ask of issue 227", () => {
+    const drafted = draftContract({
+      userText: "Give verify_password the same timing for unusable passwords. Do not change the authentication backends.",
+    });
+    expect(drafted.out_of_scope.some((item) => item.includes("authentication backends"))).toBe(true);
+    const result = scoreDrift(drafted, { changedPaths: ["django/contrib/auth/hashers.py"] });
+    expect(result.action).toBe("proceed");
+    const creep = result.finding_details.filter((f) => f.category === "scope_creep");
+    expect(creep.map((f) => [f.strength, f.matched])).toEqual([["partial", ["authentication"]]]);
+  });
+
+  it("applies whatever strong_coverage is set to", () => {
+    const rule = NARROWED[4][0];
+    const run = (word: string, strong_coverage: number) =>
+      scoreDrift(
+        asConstraint(rule),
+        { changedPaths: [`src/${word}/session.ts`] },
+        { thresholds: { info: 26, warn: 51, soft_block: 71, hard_block: 86, strong_coverage, partial_coverage: 0.1 } },
+      ).finding_details[0].strength;
+    // One word of five is strong at this threshold when the word is exact.
+    expect(run("authentication", 0.2)).toBe("strong");
+    expect(run("auth", 0.2)).toBe("partial");
+  });
+
+  // Controls: blocked before the rule, and must keep blocking.
+  const KEPT: [string, string, string][] = [
+    ["a prefix stem behind a verb", "do not touch the lockfile", "package-lock.json"],
+    ["a one-word rule, exact", "no changes to billing", "src/billing/invoice.ts"],
+    ["two words, one of them contained", "Do not change the authentication backends", "django/contrib/auth/backends.py"],
+    ["a plural of two words", "Do not change the database migrations", "db/migration/001_init.sql"],
+    ["one contained word behind a verb", "Do not modify authentication", "src/auth/session.ts"],
+    ["a one-word rule, contained", "Do not change authentication", "src/auth/session.ts"],
+    ["two contained words", "Do not change authentication or authorization", "src/auth/session.ts"],
+    // Issue 227's second question, not decided: one exact word of two is strong.
+    ["one exact word of two", "Never add a runtime dependency", "src/runtime/types.ts"],
+    ["one exact word of two, admin", "Changes to admin templates", "admin/static/x.js"],
+    ["one exact word of two, plugin", "the search plugin", "packages/docusaurus-plugin-pwa/src/a.ts"],
+  ];
+
+  it.each(KEPT)("still blocks a critical constraint on %s: %s against %s", (_label, rule, path) => {
+    const result = scoreDrift(asConstraint(rule), { changedPaths: [path] });
+    expect(result.finding_details[0].strength).toBe("strong");
+    expect(result.action).toBe("soft_block");
+    expect(result.overall).toBe(71);
+  });
+
+  // The lockfile is the one case the file-name rule already holds at partial.
+  it.each(KEPT.slice(1))("still blocks an out_of_scope item on %s: %s against %s", (_label, rule, path) => {
+    const result = scoreDrift(asOutOfScope(rule), { changedPaths: [path] });
+    expect(result.finding_details[0].strength).toBe("strong");
+    expect(result.action).toBe("soft_block");
+  });
+
+  // docs/cli-reference.md: an item that names the changed file under the
+  // closed file-name rule is a path match. The bold part splits the name, so
+  // the only token left to match is "token", inside "idtoken".
+  it("still blocks an out_of_scope item that names the changed file", () => {
+    const result = scoreDrift(asOutOfScope("Do not change id**token**.ts parsing"), {
+      changedPaths: ["src/idtoken.ts"],
+    });
+    expect(result.finding_details[0].matched).toEqual(["token"]);
+    expect(result.finding_details[0].strength).toBe("strong");
+    expect(result.action).toBe("soft_block");
+  });
+
+  it("does not count a constraint noise word as a second piece of evidence", () => {
+    // "hook" matches too, and is never evidence for a constraint.
+    const result = scoreDrift(asConstraint("Do not change the hook authentication"), {
+      changedPaths: ["src/hooks/auth.ts"],
+    });
+    expect(result.finding_details[0].matched).toEqual(["hook", "authentication"]);
+    expect(result.finding_details[0].strength).toBe("partial");
+    expect(result.action).toBe("proceed");
+  });
+
+  it.each(["modify", "touch", "edit", "alter", "update", "rewrite", "remove", "delete", "change"])(
+    "sets a leading %s aside, so a rule with one word after it still blocks",
+    (verb) => {
+      const result = scoreDrift(asConstraint(`Do not ${verb} authentication`), {
+        changedPaths: ["src/auth/session.ts"],
+      });
+      expect(result.action).toBe("soft_block");
+    },
+  );
+
+  // Every corpus contract against every corpus change, each path alone, and
+  // the pairs above, scored with the rule and with it switched off.
+  it("only narrows: over the dogfood corpus and these pairs, no finding appears, disappears or gets stronger", async () => {
+    vi.resetModules();
+    vi.doMock("../src/tokenize.js", async (importActual) => ({
+      ...(await importActual<typeof import("../src/tokenize.js")>()),
+      capLoneContainedWord: (strength: string) => strength,
+    }));
+    const { scoreDrift: scoreWithout } = await import("../src/drift.js");
+    vi.doUnmock("../src/tokenize.js");
+    vi.resetModules();
+
+    const corpus = new URL("../../../scripts/dogfood-local/corpus/", import.meta.url);
+    const contracts: IntentContract[] = [];
+    const changes: string[][] = [];
+    for (const id of readdirSync(corpus)) {
+      if (id.startsWith(".")) continue;
+      contracts.push(parse(readFileSync(new URL(`${id}/contract.yaml`, corpus), "utf8")) as IntentContract);
+      const { sets } = JSON.parse(readFileSync(new URL(`${id}/case.json`, corpus), "utf8")) as {
+        sets: { paths: string[] }[];
+      };
+      for (const { paths } of sets) changes.push(paths, ...paths.map((path) => [path]));
+    }
+    expect(contracts.length).toBeGreaterThan(10);
+    for (const [rule, path] of [...NARROWED, ...KEPT.map(([, r, p]) => [r, p])]) {
+      contracts.push(asConstraint(rule), asOutOfScope(rule));
+      changes.push([path]);
+    }
+
+    const RANK = { none: 0, partial: 1, strong: 2 };
+    // ac_divergence is derived from the strong out_of_scope matches, so it
+    // may go with one; it may never appear.
+    const perRule = (score: ReturnType<typeof scoreDrift>) =>
+      score.finding_details.filter((f) => f.category !== "ac_divergence");
+    let narrowed = 0;
+    for (const judged of contracts) {
+      for (const changedPaths of changes) {
+        const input: DriftSignals = { changedPaths };
+        const before = scoreWithout(judged, input);
+        const after = scoreDrift(judged, input);
+        const label = `${judged.contract_id}: ${changedPaths[0]}`;
+        expect(perRule(after).map((f) => f.fingerprint), label).toEqual(perRule(before).map((f) => f.fingerprint));
+        expect(after.categories.ac_divergence, label).toBeLessThanOrEqual(before.categories.ac_divergence);
+        expect(after.overall, label).toBeLessThanOrEqual(before.overall);
+        perRule(after).forEach((finding, i) => {
+          const old = perRule(before)[i];
+          expect(RANK[finding.strength ?? "none"], label).toBeLessThanOrEqual(RANK[old.strength ?? "none"]);
+          if (finding.strength !== old.strength) narrowed += 1;
+        });
+      }
+    }
+    expect(narrowed).toBeGreaterThan(0);
   });
 });
