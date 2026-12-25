@@ -9,7 +9,7 @@
   "sets": [
     {
       "name": "commit",
-      "note": "14 files, but 16 paths, because each of the two renames counts twice, and that is what passes the limit of 15. The examples lockfile is out of scope in words and in paths, and so is the workflow file in paths. The run also reports the axum-macros constraint, because of tower-serve/src/macros.rs; nothing in the axum-macros crate changed.",
+      "note": "14 files, but 16 paths, because each of the two renames counts twice, and that is what passes the limit of 15. The examples lockfile is out of scope in words and in paths, and so is the workflow file in paths. The tool also reports the axum-macros constraint, which the summary does not show because drift is expected here anyway: axum and crate are in-scope words, so macros is the only word left to match, tower-serve/src/macros.rs matches it, and a constraint is never demoted for matching a file name alone.",
       "expect": { "verdict": "blocked", "by": ["allowed_paths", "drift", "max_files"] },
       "paths": [
         ".github/workflows/CI.yml",

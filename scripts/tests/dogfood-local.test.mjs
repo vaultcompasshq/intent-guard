@@ -20,9 +20,9 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildProblem, diffValues } from "../dogfood-local.mjs";
+import { buildProblem, diffValues, leakedRoot, runCorpus } from "../dogfood-local.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const script = join(repoRoot, "scripts/dogfood-local.mjs");
@@ -186,6 +186,155 @@ describe("dogfood-local modes", () => {
     expect(run("--compare", "--write-baseline").status).toBe(2);
     expect(existsSync(join(work, "none.json"))).toBe(false);
   }, RUN_TIMEOUT);
+});
+
+describe("dogfood-local home directories", () => {
+  // src/flask/app.py contains the text of a home of /app without naming it.
+  it.each(["/app", "/"])("compares cleanly with a home of %s", (home) => {
+    const flask = structuredClone(CASE);
+    flask.sets[0].paths = ["src/flask/app.py"];
+    const dir = writeCase("flask", flask);
+    const file = join(work, "baseline.json");
+    expect(run("--corpus", dir, "--baseline", file, "--write-baseline").status).toBe(0);
+    const result = spawnSync(
+      process.execPath,
+      [script, "--corpus", dir, "--baseline", file, "--compare"],
+      { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home } },
+    );
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  }, RUN_TIMEOUT);
+});
+
+describe("leakedRoot", () => {
+  it.each([
+    ["/app/src/a.js"],
+    ["cannot read /app/src/a.js"],
+    ['refusing "/app"'],
+    ["at file:///app/dist/check.js:3"],
+    ["(/app)"],
+    ["first line\n/app/x"],
+    ["the home is /app."],
+  ])("finds the root in %j", (text) => {
+    expect(leakedRoot({ stderr: [text] }, ["/", "/app"])).toBe("/app");
+  });
+
+  it("finds a root in an object key", () => {
+    expect(leakedRoot({ paths: { "/app/a.js": [] } }, ["/app"])).toBe("/app");
+  });
+
+  it.each(["src/flask/app.py", "src/app/a.js", "[x]/app/a.js", "/application/a.js", "/app.py"])(
+    "does not find /app in %s",
+    (text) => {
+      expect(leakedRoot({ [text]: [text] }, ["/app"])).toBeNull();
+    },
+  );
+
+  it("skips a root with no name to look for", () => {
+    expect(leakedRoot({ stderr: ["/ and /x and /x/y"] }, ["/", "", "/x"])).toBeNull();
+  });
+});
+
+// The CLI is replaced by a stub here, to make it do what the real one does not.
+describe("runCorpus with a stub CLI", () => {
+  const OUTPUT = { status: "ok", contractFrozen: true, reasons: [] };
+
+  function runStub(source, set = CASE.sets[0]) {
+    const cli = join(work, "stub.mjs");
+    writeFileSync(cli, source);
+    const dir = join(writeCase("parser", CASE), "parser");
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      return runCorpus([{ id: "parser", dir, sets: [set] }], cli).results.parser[set.name];
+    } finally {
+      log.mockRestore();
+    }
+  }
+
+  it("fails when the output names a path on this machine, and says which root", () => {
+    const source = `console.log(JSON.stringify({ ...${JSON.stringify(OUTPUT)}, reasons: [process.cwd()] }));`;
+    expect(() => runStub(source)).toThrow(
+      /^parser \/ inside: the CLI output names a path under .*intent-guard-dogfood-local-/,
+    );
+  });
+
+  it.each([
+    ["adds", 'writeFileSync("left-behind.txt", "");'],
+    ["removes", 'rmSync(".intent-guard/intent-contract.yaml");'],
+  ])("fails when the CLI %s a file in the project", (_verb, action) => {
+    const source = `import { rmSync, writeFileSync } from "node:fs";
+${action}
+console.log(${JSON.stringify(JSON.stringify(OUTPUT))});`;
+    expect(() => runStub(source)).toThrow(
+      "parser / inside: check --paths added or removed files",
+    );
+  });
+
+  // Compared with text written by hand, because a run compared with another
+  // run of the same script cannot show what the script drops.
+  it("records every entry of the CLI JSON, sorted only where order means nothing", () => {
+    const printed = {
+      status: "blocked",
+      exitCode: 1,
+      contractFrozen: true,
+      reasons: ["second", "first"],
+      budget: {
+        violations: [
+          { rule: "protected_paths", matched: ["c.js", "a.js", "b.js"] },
+          { rule: "max_files", matched: ["c.js", "a.js", "b.js", "d.js"] },
+          { rule: "allowed_paths", matched: ["d.js", "b.js"] },
+        ],
+      },
+      drift: {
+        action: "soft_block",
+        findings: ["z", "y"],
+        finding_details: [
+          { rule_id: "scope_creep:z", matched: ["two", "one", "three"] },
+          { rule_id: "constraint_violation:y", matched: ["four"] },
+        ],
+      },
+      added_later: { b: [2, 1], a: null },
+    };
+    const record = runStub(
+      `console.error("a notice"); console.log(${JSON.stringify(JSON.stringify(printed))}); process.exitCode = 1;`,
+      { ...CASE.sets[1], paths: ["d.js", "c.js", "b.js", "a.js", "e.js"] },
+    );
+    const expected = {
+      exitCode: 1,
+      output: {
+        added_later: { a: null, b: [2, 1] },
+        budget: {
+          violations: [
+            { matched: ["b.js", "d.js"], rule: "allowed_paths" },
+            { matched: ["a.js", "b.js", "c.js", "d.js"], rule: "max_files" },
+            { matched: ["a.js", "b.js", "c.js"], rule: "protected_paths" },
+          ],
+        },
+        contractFrozen: true,
+        drift: {
+          action: "soft_block",
+          finding_details: [
+            { matched: ["four"], rule_id: "constraint_violation:y" },
+            { matched: ["one", "three", "two"], rule_id: "scope_creep:z" },
+          ],
+          findings: ["z", "y"],
+        },
+        exitCode: 1,
+        reasons: ["second", "first"],
+        status: "blocked",
+      },
+      paths: {
+        "a.js": ["protected_paths"],
+        "b.js": ["allowed_paths", "protected_paths"],
+        "c.js": ["protected_paths"],
+        "d.js": ["allowed_paths"],
+        "e.js": [],
+      },
+      stderr: ["a notice"],
+    };
+    // As text, so the order of the keys is part of the comparison.
+    expect(JSON.stringify(record, null, 2)).toBe(JSON.stringify(expected, null, 2));
+  });
 });
 
 describe("dogfood-local corpus validation", () => {

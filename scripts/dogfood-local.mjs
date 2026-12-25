@@ -27,9 +27,8 @@
  * { kind: "synthetic", note }. A renamed file is listed under both names, the
  * way --staged and --base list it. `expect` is what a person reading the
  * contract would want: the verdict, and which rules should block. A run that
- * disagrees prints it and still exits 0; the baseline records what the tool
- * did, so an expectation that is not met stays visible until one side is
- * fixed on purpose.
+ * disagrees prints it and still exits 0, because the baseline records what the
+ * tool did. The case note says why the two differ.
  *
  * Exit codes: 0 ran (and matched, with --compare), 1 differs from the
  * baseline, 2 could not run.
@@ -298,12 +297,12 @@ function blockers(output) {
   return rules.sort();
 }
 
-function runSet(project, set) {
+function runSet(cli, project, set) {
   const env = { ...process.env, NODE_NO_WARNINGS: "1" };
   delete env.NODE_OPTIONS;
   const result = spawnSync(
     process.execPath,
-    [CLI, "check", "--project", ".", "--json", "--paths", set.paths.join(",")],
+    [cli, "check", "--project", ".", "--json", "--paths", set.paths.join(",")],
     { cwd: project, encoding: "utf8", env, timeout: 60_000, maxBuffer: 64 * 1024 * 1024 },
   );
   if (result.error) throw result.error;
@@ -342,9 +341,39 @@ function verdictOf(record) {
   return describeVerdict(record.output.status, blockers(record.output));
 }
 
-function runCorpus(cases) {
+/**
+ * The first of `roots` that some string in `record` names a path under, or
+ * null. A root counts only as a whole path: it starts the string or follows
+ * white space, a quote or punctuation that introduces a path, and it ends
+ * where a path segment ends. So /app is found in "cannot read /app/x" and not
+ * in "src/flask/app.py". A root under three characters ("/", "/x") is
+ * skipped, because finding it would say nothing about this machine.
+ */
+export function leakedRoot(record, roots) {
+  const strings = [];
+  const collect = (value) => {
+    if (typeof value === "string") strings.push(value);
+    else if (value !== null && typeof value === "object") {
+      if (!Array.isArray(value)) strings.push(...Object.keys(value));
+      Object.values(value).forEach(collect);
+    }
+  };
+  collect(record);
+
+  for (const root of roots) {
+    const name = root.replace(/[\\/]+$/, "");
+    if (name.length < 3) continue;
+    const literal = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const named = new RegExp(`(?<![^\\s"'\`(<[{=:,;/])${literal}(?=$|[\\\\/\\s"'\`)>\\]},;:]|\\.(?:\\s|$))`);
+    if (strings.some((text) => named.test(text))) return root;
+  }
+  return null;
+}
+
+/** `cli` is a parameter so that a test can put a stub in its place. */
+export function runCorpus(cases, cli = CLI) {
   const work = mkdtempSync(join(tmpdir(), "intent-guard-dogfood-local-"));
-  const machinePaths = [work, realpathSync(work), ROOT, homedir()];
+  const machineRoots = [work, realpathSync(work), ROOT, homedir()];
   const results = {};
   const unexpected = [];
   try {
@@ -359,16 +388,20 @@ function runCorpus(cases) {
         const label = `${id} / ${set.name}`;
         let record;
         try {
-          record = runSet(project, set);
+          record = runSet(cli, project, set);
         } catch (error) {
           throw new Error(`${label}: ${error.message}`);
         }
+        // Names only. A CLI that rewrote the contract in place would not be
+        // seen here; it would change this throwaway copy, not the corpus.
         if (readdirSync(project, { recursive: true }).sort().join("\n") !== before) {
           throw new Error(`${label}: check --paths added or removed files in the project it judged`);
         }
-        const text = JSON.stringify(record);
-        if (machinePaths.some((path) => text.includes(path))) {
-          throw new Error(`${label}: the CLI output names a path on this machine: ${text}`);
+        const leaked = leakedRoot(record, machineRoots);
+        if (leaked !== null) {
+          throw new Error(
+            `${label}: the CLI output names a path under ${leaked}, which is particular to this machine: ${JSON.stringify(record)}`,
+          );
         }
         results[id][set.name] = record;
 

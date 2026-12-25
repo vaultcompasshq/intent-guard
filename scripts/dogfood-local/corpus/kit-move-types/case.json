@@ -9,7 +9,7 @@
   "sets": [
     {
       "name": "commit",
-      "note": "Every allowed entry is a bare directory or file, with and without a trailing slash and with a leading dot slash. Two renames, listed under both names. The runtime directory is not a runtime dependency.",
+      "note": "Every allowed entry is a bare directory or file, with and without a trailing slash and with a leading dot slash. Two renames, listed under both names. The case reads the constraint as being about dependency files, and none changed. The tool blocks: the runtime directory matches one of the constraint's two words, and coverage of 0.5 is a strong match.",
       "expect": { "verdict": "ok", "by": [] },
       "paths": [
         ".changeset/perky-badgers-learn.md",

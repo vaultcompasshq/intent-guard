@@ -61,9 +61,14 @@ Most cases are the changed paths of a real public commit, named in the case,
 under a contract written for this corpus. Those with `"kind": "synthetic"` are
 hand-written edges. Each path set says what a person reading the contract would
 expect. A run that disagrees lists it under "Not what the case expects of the
-tool" and still exits 0. When that happens, leave the contract and the
-expectation alone: the entry is a known wrong answer, and the baseline records
-it as the tool gives it.
+tool" and still exits 0.
+
+The disagreements listed today are recorded ones: the case expected otherwise,
+its note says why the tool answers as it does, and most of them follow the
+scoring rules in [docs/cli-reference.md](./docs/cli-reference.md). A
+disagreement that is new after an edit is a possible regression. Explain it
+before writing the baseline again, and do not change a contract or an
+expectation to make it go away.
 
 What it does not cover: anything but `check --paths`. `--staged`, `--base` and
 `--trust-base`, `init`, `extract`, `freeze`, the hooks and the published

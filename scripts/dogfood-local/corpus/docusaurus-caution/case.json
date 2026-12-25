@@ -9,7 +9,7 @@
   "sets": [
     {
       "name": "commit",
-      "note": "A wide change across a monorepo. A directory with a space in its name is in scope. Four released-version docs are outside the contract and protected.",
+      "note": "A wide change across a monorepo. A directory with a space in its name is in scope. Four released-version docs are outside the contract and protected. The tool also reports drift on the search plugin item: directories with plugin in their name match one of its two words, coverage of 0.5 is strong, and a directory segment counts in full. The released-versions constraint is reported too, as the case would want, but at high priority it does not block by itself.",
       "expect": { "verdict": "blocked", "by": ["allowed_paths", "protected_paths"] },
       "paths": [
         "packages/create-docusaurus/templates/shared/docs/tutorial-extras/translate-your-site.mdx",

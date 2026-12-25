@@ -9,7 +9,7 @@
   "sets": [
     {
       "name": "commit",
-      "note": "In scope through an exact file, single-character wildcards and a directory, and exactly at the file limit. The change is inside the auth package but leaves its backends alone.",
+      "note": "In scope through an exact file, single-character wildcards and a directory, and exactly at the file limit. The change is inside the auth package but leaves its backends alone. The tool blocks: the path word auth is found inside the constraint word authentication, which is one of the constraint's two words and so a strong match.",
       "expect": { "verdict": "ok", "by": [] },
       "paths": [
         "django/contrib/auth/hashers.py",

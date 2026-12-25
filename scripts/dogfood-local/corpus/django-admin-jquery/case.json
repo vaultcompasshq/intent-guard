@@ -9,7 +9,7 @@
   "sets": [
     {
       "name": "commit",
-      "note": "One file is both allowed and protected, and protected wins. Its neighbour differs only in the .min part of the name.",
+      "note": "One file is both allowed and protected, and protected wins. Its neighbour differs only in the .min part of the name. The tool also reports drift on the admin templates item: the admin directory matches one of its two words, coverage of 0.5 is strong, and a directory segment counts in full. That item shares a word with the acceptance criterion, which adds the second drift finding.",
       "expect": { "verdict": "blocked", "by": ["protected_paths"] },
       "paths": [
         "django/contrib/admin/static/admin/js/vendor/jquery/jquery.js",
