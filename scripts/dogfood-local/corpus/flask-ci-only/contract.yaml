@@ -1,0 +1,19 @@
+contract_id: ic-20261224-flskci
+version: "1.0.0"
+original_ask: "Tidy the CI workflows and the pre-commit configuration."
+in_scope:
+  - "Workflow files and the pre-commit configuration"
+out_of_scope: []
+constraints: []
+acceptance_criteria:
+  - id: ac-1
+    description: "Every workflow still runs on a pull request"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  allow_new_dependencies: false

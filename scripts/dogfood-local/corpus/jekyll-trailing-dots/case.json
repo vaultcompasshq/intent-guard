@@ -1,0 +1,30 @@
+{
+  "source": {
+    "kind": "commit",
+    "repository": "jekyll/jekyll",
+    "license": "MIT",
+    "sha": "dedfb0748f0059e98491901f6a86eedfb6eaafc0",
+    "summary": "Handle files with trailing dots in their basename"
+  },
+  "sets": [
+    {
+      "name": "commit",
+      "note": "File names with runs of dots, which are not parent-directory segments. test_filters.rb shares a word with the out-of-scope item, but no filter changes.",
+      "expect": { "verdict": "ok", "by": [] },
+      "paths": [
+        "features/collections.feature",
+        "lib/jekyll/document.rb",
+        "lib/jekyll/page.rb",
+        "lib/jekyll/static_file.rb",
+        "test/source/_methods/trailing-dots...md",
+        "test/source/_posts/2018-10-12-trailing-dots...markdown",
+        "test/source/trailing-dots...md",
+        "test/test_collections.rb",
+        "test/test_document.rb",
+        "test/test_filters.rb",
+        "test/test_page.rb",
+        "test/test_site.rb"
+      ]
+    }
+  ]
+}

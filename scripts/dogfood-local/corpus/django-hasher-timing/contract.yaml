@@ -1,0 +1,31 @@
+contract_id: ic-20261224-djhash
+version: "1.0.0"
+original_ask: "Give verify_password the same timing for unusable passwords as for real ones."
+in_scope:
+  - "verify_password runs a hasher for an unusable password"
+  - "Release notes for the supported versions"
+out_of_scope:
+  - "Changes to the session framework"
+  - "Database migrations"
+constraints:
+  - source: user-stated
+    rule: "Do not change the authentication backends"
+    priority: critical
+acceptance_criteria:
+  - id: ac-1
+    description: "Checking an unusable password takes as long as checking a usable one"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  allowed_paths:
+    - "django/contrib/auth/hashers.py"
+    - "docs/releases/?.?.*.txt"
+    - "tests/auth_tests/**"
+  protected_paths:
+    - "**/migrations/**"
+  max_files: 4

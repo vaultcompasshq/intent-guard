@@ -1,0 +1,31 @@
+contract_id: ic-20261224-kitesc
+version: "1.0.0"
+original_ask: "Support escape sequences for special characters in route directory names."
+in_scope:
+  - "Route names accept hexadecimal and unicode escape sequences"
+  - "Advanced routing docs describe the escapes"
+out_of_scope: []
+constraints:
+  - source: user-stated
+    rule: "Keep the percent-encoded username route working as it is"
+    priority: high
+acceptance_criteria:
+  - id: ac-1
+    description: "A route directory named with an escape matches the decoded character"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  allowed_paths:
+    - ".changeset"
+    - "documentation/docs/30-advanced/*.md"
+    - "packages/kit/src/core/sync/create_manifest_data/**"
+    - "packages/kit/src/utils/routing*.js"
+    - "packages/kit/test/apps/basics/src/routes/encoded/**"
+    - "packages/kit/test/apps/basics/test/test.js"
+  protected_paths:
+    - "packages/kit/test/apps/basics/src/routes/encoded/%40[username]/**"

@@ -1,0 +1,30 @@
+contract_id: ic-20261224-axumsv
+version: "1.0.0"
+original_ask: "Extract axum::serve into its own tower-serve crate."
+in_scope:
+  - "A tower-serve crate holds the listener and the serve loop"
+  - "axum re-exports what moved"
+out_of_scope:
+  - "Changes to the examples"
+constraints:
+  - source: user-stated
+    rule: "Do not change the axum-macros crate"
+    priority: critical
+acceptance_criteria:
+  - id: ac-1
+    description: "Code that calls axum::serve compiles without changes"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  allowed_paths:
+    - "Cargo.*"
+    - "axum/**"
+    - "tower-serve/**"
+  protected_paths:
+    - "axum-*/**"
+  max_files: 15

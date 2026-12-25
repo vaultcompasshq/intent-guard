@@ -1,0 +1,37 @@
+contract_id: ic-20261224-doccau
+version: "1.0.0"
+original_ask: "Remove the caution admonition and use warning in its place."
+in_scope:
+  - "The caution admonition is gone from the loader, the theme and its translations"
+  - "Our own docs use warning"
+out_of_scope:
+  - "Changes to the search plugin"
+constraints:
+  - source: user-stated
+    rule: "Documentation of released versions stays as it was published"
+    priority: high
+acceptance_criteria:
+  - id: ac-1
+    description: "A caution admonition is reported as an unused directive"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  allowed_paths:
+    - "packages/create-docusaurus/templates/**"
+    - "packages/docusaurus-mdx-loader/src/**"
+    - "packages/docusaurus-plugin-*/src/**/__fixtures__/**"
+    - "packages/docusaurus-theme-classic/src/**"
+    - "packages/docusaurus-theme-translations/locales/*/theme-common.json"
+    - "packages/docusaurus-utils/src/__tests__/*.test.ts"
+    - "website/_dogfooding/_docs tests/**"
+    - "website/blog/**/index.mdx"
+    - "website/community/*.mdx"
+    - "website/docs/**"
+    - "website/src/**"
+  protected_paths:
+    - "website/versioned_docs/**"

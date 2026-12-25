@@ -38,6 +38,49 @@ Open a GitHub issue (once remote exists) or comment on the spec with:
 
 ---
 
+## Dogfooding a local change
+
+Before a pull request that touches matching or scoring, compare the verdicts
+of your tree with the recorded ones:
+
+```bash
+pnpm build
+pnpm dogfood:local --compare          # exit 1 and a per-case difference on any change
+pnpm dogfood:local                    # print the verdicts only
+pnpm dogfood:local --write-baseline   # record the new verdicts, after reading the difference
+```
+
+It runs `check --paths` from `packages/cli/dist` over the contracts and
+changed-path sets in `scripts/dogfood-local/corpus`, and compares with
+`scripts/dogfood-local/baseline.json`. It refuses to run when the build is
+missing or older than the source. The script installs nothing, makes no network
+call and only reads the corpus; the CLI runs in a throwaway directory. (pnpm
+itself may check or update `node_modules` before any `pnpm` script, depending
+on its version. `node scripts/dogfood-local.mjs` is the same run without pnpm.)
+
+Most cases are the changed paths of a real public commit, named in the case,
+under a contract written for this corpus. Those with `"kind": "synthetic"` are
+hand-written edges. Each path set says what a person reading the contract would
+expect. A run that disagrees lists it under "Not what the case expects of the
+tool" and still exits 0.
+
+The disagreements listed today are recorded ones: the case expected otherwise,
+its note says why the tool answers as it does, and most of them follow the
+scoring rules in [docs/cli-reference.md](./docs/cli-reference.md). A
+disagreement that is new after an edit is a possible regression. Explain it
+before writing the baseline again, and do not change a contract or an
+expectation to make it go away.
+
+What it does not cover: anything but `check --paths`. `--staged`, `--base` and
+`--trust-base`, `init`, `extract`, `freeze`, the hooks and the published
+package are not exercised. `dogfood:cursor-hooks`, `dogfood:claude-hooks`,
+`dogfood:budget` and `dogfood:app` cover the hooks, staged changes in cloned
+repositories, and the package installed from the registry. The comparison is
+not part of `pnpm test` or CI, so a change that moves a verdict on purpose
+updates the baseline in the same pull request.
+
+---
+
 ## Pinning the guardrail gates
 
 The `guardrails` job in `.github/workflows/ci.yml` installs nothing before

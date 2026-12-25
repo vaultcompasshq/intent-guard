@@ -1,0 +1,23 @@
+contract_id: ic-20261224-synglb
+version: "1.0.0"
+original_ask: "Change anything except the vendored and generated files."
+in_scope:
+  - "Application code"
+out_of_scope: []
+constraints: []
+acceptance_criteria:
+  - id: ac-1
+    description: "Vendored and generated files are untouched"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  protected_paths:
+    - "vendor/pay/**"
+    - "generated"
+    - "config/*.yaml"
+    - "db/v?/schema.sql"

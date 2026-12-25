@@ -7,6 +7,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- `pnpm dogfood:local`, a maintainer script that runs `check --paths` from the CLI built in the working tree over a checked-in corpus (changed paths from ten public commits, plus hand-written edges) and, with `--compare`, exits non-zero with a per-case difference when a verdict, a judged path or a message differs from the recorded baseline (issue 94). It installs nothing and only reads the corpus. Nothing shipped in the package changes.
+
 ### Changed
 
 - The CI gate pin and the intent-guard devDependency move to intent-guard 1.13.1, and the README Action example pins the v1.13.1 commit.

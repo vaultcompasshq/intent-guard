@@ -1,0 +1,52 @@
+{
+  "source": {
+    "kind": "commit",
+    "repository": "sveltejs/kit",
+    "license": "MIT",
+    "sha": "d73d17e2380885e7fe2ee54dc82c33d9ff79c7b6",
+    "summary": "Use escape sequences to denote special characters"
+  },
+  "sets": [
+    {
+      "name": "commit",
+      "note": "Two renames, each listed under both names. One moves a file out of the protected directory, whose name has literal square brackets and a percent sign. Two route files sit outside the contract.",
+      "expect": { "verdict": "blocked", "by": ["allowed_paths", "protected_paths"] },
+      "paths": [
+        ".changeset/smooth-years-speak.md",
+        "documentation/docs/30-advanced/10-advanced-routing.md",
+        "packages/kit/src/core/sync/create_manifest_data/index.js",
+        "packages/kit/src/core/sync/create_manifest_data/index.spec.js",
+        "packages/kit/src/core/sync/create_manifest_data/test/samples/encoding/%23/+page.svelte",
+        "packages/kit/src/core/sync/create_manifest_data/test/samples/encoding/[x+22]/+page.svelte",
+        "packages/kit/src/core/sync/create_manifest_data/test/samples/encoding/[x+23]/+page.svelte",
+        "packages/kit/src/core/sync/create_manifest_data/test/samples/encoding/[x+3f]/+page.svelte",
+        "packages/kit/src/utils/routing.js",
+        "packages/kit/src/utils/routing.spec.js",
+        "packages/kit/test/apps/basics/src/routes/encoded/%24[ticker]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/%40[username]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/@[username]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/+layout.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[u+82d7]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[u+d83e][u+dd2a]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x+23]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x+25]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x+2f]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x+3a]-[x+29]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x+3c]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x+3f]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/encoded/escape-sequences/[x][x+3c][y]/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/load/cors/server-only/+page.server.js",
+        "packages/kit/test/apps/basics/src/routes/redirect/missing-status/b/+page.js",
+        "packages/kit/test/apps/basics/test/test.js"
+      ]
+    },
+    {
+      "name": "rename destination only",
+      "note": "A subset of the commit: the protected file's rename, as a lister with rename detection would report it. The old name is what protects it, so this passes. It records why --staged and --base list both names.",
+      "expect": { "verdict": "ok", "by": [] },
+      "paths": ["packages/kit/test/apps/basics/src/routes/encoded/@[username]/+page.svelte"]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+contract_id: ic-20261224-jekpls
+version: "1.0.0"
+original_ask: "Cover a plus sign in a page permalink with a test."
+in_scope:
+  - "The page test and its fixture use a permalink with a plus sign"
+out_of_scope:
+  - "Changes to the generator itself"
+constraints: []
+acceptance_criteria:
+  - id: ac-1
+    description: "The page test passes with a plus sign in the permalink"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  allowed_paths:
+    - "test/source/+/*.md"
+    - "test/test_page.rb"
+  protected_paths:
+    - "lib/**"

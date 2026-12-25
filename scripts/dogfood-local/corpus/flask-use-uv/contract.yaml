@@ -1,0 +1,28 @@
+contract_id: ic-20261224-flskuv
+version: "1.0.0"
+original_ask: "Move development and CI tooling from pip-compile and tox.ini to uv."
+in_scope:
+  - "Dependency groups live in pyproject and are locked by uv"
+  - "Workflows, pre-commit and the docs build use uv"
+out_of_scope:
+  - "Changes to the library code under src/flask"
+constraints: []
+acceptance_criteria:
+  - id: ac-1
+    description: "The test workflow passes with uv installing everything"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  allowed_paths:
+    - ".*.yaml"
+    - ".github/**"
+    - ".gitignore"
+    - "pyproject.toml"
+    - "requirements"
+    - "tox.ini"
+    - "uv.lock"

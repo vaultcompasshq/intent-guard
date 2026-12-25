@@ -1,0 +1,34 @@
+contract_id: ic-20261224-kitsub
+version: "1.0.0"
+original_ask: "Make submitter buttons work on remote forms."
+in_scope:
+  - "Remote forms accept the value of the button that submitted them"
+  - "Form action docs describe the submitter field"
+out_of_scope:
+  - "Changes to the deployment adapters"
+constraints:
+  - source: user-stated
+    rule: "Do not change the prerendering code"
+    priority: critical
+acceptance_criteria:
+  - id: ac-1
+    description: "The submitter value reaches the remote form handler"
+    testable: true
+frozen_at: "2026-12-24T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-24T00:00:00Z"
+pivot_log: []
+budget:
+  allowed_paths:
+    - ".changeset/*.md"
+    - "documentation/docs/**"
+    - "packages/kit/CHANGELOG.md"
+    - "packages/kit/src/**"
+    - "packages/kit/test/**/*.svelte"
+    - "packages/kit/test/**/*.ts"
+    - "packages/kit/test/**/test.js"
+    - "packages/kit/types/index.d.ts"
+  protected_paths:
+    - "packages/adapter-*/**"

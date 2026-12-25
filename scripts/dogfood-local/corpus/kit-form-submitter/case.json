@@ -1,0 +1,33 @@
+{
+  "source": {
+    "kind": "commit",
+    "repository": "sveltejs/kit",
+    "license": "MIT",
+    "sha": "71b2c491d50f3eb409a0a1b7a0caa14a4093b489",
+    "summary": "fix: submitters on remote forms"
+  },
+  "sets": [
+    {
+      "name": "commit",
+      "note": "Everything is in scope, through a dot directory, single-star and double-star globs, and an exact file.",
+      "expect": { "verdict": "ok", "by": [] },
+      "paths": [
+        ".changeset/nine-months-start.md",
+        "documentation/docs/20-core-concepts/30-form-actions.md",
+        "documentation/docs/20-core-concepts/60-remote-functions.md",
+        "packages/kit/CHANGELOG.md",
+        "packages/kit/src/exports/public.d.ts",
+        "packages/kit/src/runtime/app/forms.js",
+        "packages/kit/src/runtime/client/client.js",
+        "packages/kit/src/runtime/client/remote-functions/form.svelte.js",
+        "packages/kit/test/apps/basics/src/routes/remote/form/form.remote.ts",
+        "packages/kit/test/apps/basics/src/routes/remote/form/submitter/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/remote/form/submitter/form.remote.ts",
+        "packages/kit/test/apps/basics/src/routes/remote/form/validate/+page.svelte",
+        "packages/kit/test/apps/basics/src/routes/remote/form/validate/form.remote.ts",
+        "packages/kit/test/apps/basics/test/test.js",
+        "packages/kit/types/index.d.ts"
+      ]
+    }
+  ]
+}
