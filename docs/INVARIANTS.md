@@ -1024,15 +1024,17 @@ the whole basename, extension included, occurs with no letter, digit, `_`,
 It never matches a basename without its extension, so `billing` against
 `src/Billing.tsx` stays a pass (ruled case-sensitive), and never a name
 behind a path separator (`~/Dockerfile`, `infra/Dockerfile`). It only stops
-the demotion, which runs only on a match the tokens already made at full
+two demotions, this one and the cap in the next section, and both run only on
+a match the tokens already made at full
 strength, so it cannot create a block 1.9.0 did not have; it does make
 `dockerfile` against `Dockerfile` and `codeowners` against `CODEOWNERS`
 block again, as they did in 1.9.0. That check is in
 `packages/core/src/drift.ts#scoreDrift`, in the out_of_scope loop; when there is
 other evidence, the full
-strength counts, name tokens included.
+strength counts, name tokens included, subject to the cap in the next section.
 Constraints are never demoted for a file name (the constraint loop of the same
-function). The cap in the next section does apply to them.
+function). The cap does apply to them, with the same named-file and slash-path
+exemptions.
 
 Matchers are built from `packages/core/src/tokenize.ts#prohibitedSubject`, the
 rule without its leading negation;
@@ -1296,20 +1298,24 @@ two-word rule, a strong match, and blocked.
 `packages/core/src/drift.ts#scoreDrift`, and returns partial for a strong
 match when both of these hold:
 
-- the only evidence is one word of the rule, and no target word equals it or
-  is its prefix stem (`packages/core/src/tokenize.ts#sameOrPrefixStem`: one
-  word starts the other, with at most
-  `packages/core/src/tokenize.ts#MAX_STEM_LEFTOVER` characters left over);
-- the rule has two or more words once a verb of
-  `packages/core/src/tokenize.ts#LEADING_ACTION_VERBS` that opens it is set
-  aside. The verb is read from the first word after the negation as written,
-  so "the update service" keeps `update`. "change" is not in the list because
-  it is in `packages/core/src/tokenize.ts#STOPWORDS` and is never a word of a
-  rule.
+- the only evidence is one word of the rule, and every target word it matches
+  is a loose match (`packages/core/src/tokenize.ts#matchesClosely` is false):
+  the target word does not start with the whole rule word, and is not a
+  prefix of it with at most
+  `packages/core/src/tokenize.ts#MAX_STEM_LEFTOVER` characters left over;
+- the rule has two or more words that are not in
+  `packages/core/src/tokenize.ts#UNCOUNTED_WORDS`, a list of action words and
+  generic nouns. That list is read for this count and nowhere else.
 
-The words are the ones left after in_scope subtraction, the same set coverage
-is measured on. An out_of_scope item with a slash hit, or one that names the
-changed file under `packages/core/src/tokenize.ts#namesChangedFile` or
+The first condition is directional on purpose. In `billingservice` the
+evidence is the whole of "billing", so "billing totals" stays strong; in
+"authentication" the evidence is only the four letters of `auth`. The accepted
+cost is a coincidence: "port mapping" on `portfolio` still blocks, as before.
+
+The words counted are the ones left after in_scope subtraction, the same set
+coverage is measured on. A constraint or an out_of_scope item with a slash
+hit, or one that names the changed file under
+`packages/core/src/tokenize.ts#namesChangedFile` or
 `packages/core/src/tokenize.ts#mentionsChangedBasename`, has more evidence
 than the word and is not capped.
 
@@ -1330,13 +1336,20 @@ out_of_scope item as possible and does not block: %s against %s", "does not
 block on the out_of_scope item extract drafts from the ask of issue 227",
 "applies whatever strong_coverage is set to", "still blocks a critical
 constraint on %s: %s against %s", "still blocks an out_of_scope item on %s: %s
-against %s", "still blocks an out_of_scope item that names the changed file",
-"does not count a constraint noise word as a second piece of evidence", "sets
-a leading %s aside, so a rule with one word after it still blocks" and "only
-narrows: over the dogfood corpus and these pairs, no finding appears,
-disappears or gets stronger". Mutations run on 2026-12-24 against that file:
-not setting the verb aside turns 10 red; capping one-word rules too turns 13
-red; no prefix stem turns 2 red.
+against %s", "keeps the block of a critical constraint: %s against %s", "keeps
+the block of an out_of_scope item: %s against %s", "counts no action word and
+no generic noun, in any listed form, wherever it stands", "counts only words
+left after in_scope subtraction", "still blocks a constraint and an
+out_of_scope item that name the changed file: %s against %s", "still blocks an
+out_of_scope item that writes out the changed path", "does not count a
+constraint noise word as a second piece of evidence", "sets a leading %s
+aside, so a rule with one word after it still blocks" and "only narrows: over
+the dogfood corpus and these pairs, no finding appears, disappears or gets
+stronger". Mutations run on 2026-12-24 against that file: a stem leftover of 1
+turns 3 red, and of 5 turns 2 red; reading a rule word anywhere in the path
+word as close turns 2 red, and only an equal one 17; no slash-path exemption
+for an out_of_scope item turns 1 red; no named-file exemption for a constraint
+turns 2 red; an empty `UNCOUNTED_WORDS` turns 65 red.
 
 ## SKILL.md commands run from an installed package
 
