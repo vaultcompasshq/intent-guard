@@ -103,9 +103,9 @@ files is required; rewriting **history** needs `git filter-repo` and a force-pus
 ## Citations in docs/INVARIANTS.md
 
 `pnpm lint` runs `scripts/check-invariant-citations.mjs`, which reads
-`docs/INVARIANTS.md` and checks that every cited symbol and every cited test
-title exists in the cited file. Code is cited by name, never by line, with the
-path from the repository root:
+`docs/INVARIANTS.md` and checks that the symbols and test titles cited in the
+forms below exist in the cited file. Code is cited by name, never by line, with
+the path from the repository root:
 
 - `packages/core/src/gate.ts#checkGate` for a top-level function, const, let,
   class, type, interface, enum or namespace, and `FILE#Class.member` for a
@@ -124,13 +124,17 @@ A name that is not declared fails, with the nearest declared names, so a rename
 fails the check and a moved line does not matter. Where a claim is about a line
 inside a function or a step, cite the function or the step.
 
-A line citation (`gate.ts:117`, `action.yml:10-12`, `README.md:249`, or a bare
-line number in backticks) fails outright, because a line that exists is not
-evidence that it is the code the sentence is about. So do the common prose
-forms beside a source path, such as `action.yml line 10` and
-`line 10 of action.yml`. Other wordings (`near line 10`, a spelled-out number)
-are not caught, so do not write a line number beside a path at all. For a file
-that is not a source file, name the key or the section in words.
+A symbol on any other `.ts`, `.mjs`, `.js`, `.sh`, `.yml`, `.yaml`, `.json` or
+`.md` path fails, a shortened one (`gate.ts#checkGate`) and a file that is not a
+source file (`README.md#usage`) alike. For a file that is not a source file,
+name the key or the section in words.
+
+A line citation (`gate.ts:117`, `action.yml:10-12`, `README.md:249`, the same
+with the number outside the backticks of the path, or a bare line number in
+backticks) fails outright, because a line that exists is not evidence that it
+is the code the sentence is about. So do the common prose forms beside a source
+path, such as `action.yml line 10` and `line 10 of action.yml`. Other wordings
+are not caught, so do not write a line number beside a path at all.
 
 A test title is cited in double quotes and must exist exactly. Written before
 the file (`"a", "b" and "c" in FILE`, or `"title" in the same file`, meaning the
@@ -140,15 +144,21 @@ after the file (`FILE ("a" and "b")`, `FILE's "title"`, or
 title. A skipped test does not count. The file may be in backticks. A test whose
 title is a template literal cannot be cited; cite its `describe` block.
 
-A form this check cannot read fails rather than passing: a single-quoted or
-backtick title directly before `in FILE`, `FILE by "title"`, a quoted title
-with no `in`, `in the same file` with no test file named before it, or a path
-prefixed with `./`. Two things do pass unread: a backtick title that is not
-directly beside a file path (`in the same file` included), and every name after the twentieth in one list.
+Some malformed forms are refused as well: a single-quoted or backtick title
+directly before `in FILE` where FILE is a test file, `FILE by "title"`, a quoted
+title straight before a test file with no `in`, `in the same file` with no test
+file named before it, and a path prefixed with `./`.
 
-A passing check means the cited names exist. It does not show that the cited
-code or test is what the claim beside it is about. That is a reading of the
-code, done when the citation is written or changed.
+The check is a set of patterns over prose, so any other wording can pass
+unread. A backtick title that is not directly beside a test file does, and so
+does every name after the twentieth in one list; those are examples, not the
+whole list. Use the forms above, and when in doubt misspell the name once and
+see that `pnpm lint` fails.
+
+A passing check means the names it read exist. It does not show that a name is
+the right one for the claim beside it, or that a test is inside the `describe`
+block cited with it. That is a reading of the code, done when the citation is
+written or changed.
 
 ---
 

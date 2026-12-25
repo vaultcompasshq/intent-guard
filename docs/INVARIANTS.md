@@ -11,10 +11,11 @@ path in a YAML file, with a list entry named by its `id`. Where a claim is
 about a line inside a function or a step, the function or step is cited. A
 test is cited by its title in double quotes, before its file ("title" in
 FILE) or after it (FILE ("title")). `pnpm lint`
-(`scripts/check-invariant-citations.mjs`) fails a name or a title that its
-file does not have. A test title in backticks is not checked: either the
-test builds its title at run time, or the sentence is a record of a mutation
-run.
+(`scripts/check-invariant-citations.mjs`) fails a name or a title written in one
+of these forms that its file does not have. Other wordings can pass unread, and
+a name that exists is not proof that it is the right one. A test title in
+backticks is not checked: either the test builds its title at run time, or the
+sentence is a record of a mutation run.
 
 ## The `version` input is an exact release, checked twice
 
@@ -358,7 +359,8 @@ command line, such a path is a finding: the Stop check blocks
 has run) whatever the gate said, and
 with no gate binary too (read again where
 `integrations/hooks/conductor-stop-check.sh#CHECK_CMD` is empty). Pinned in
-the `stop hook loop policy` group by
+`examples/validate-integrations.test.ts` (describe block "stop hook loop
+policy") by
 `still blocks on a comma in an untracked path when stop_hook_active is true` and
 `still blocks on a backslash in an untracked path, with the real gate when
 stop_hook_active is true`, and by `examples/validate-integrations.test.ts`
@@ -449,8 +451,9 @@ escaped by `integrations/hooks/conductor-lib.sh#intent_guard_json_escape`, which
 every control character into a space.
 Stdout is empty on a pass and on every block. Pinned by "blocks the stop when
 the gate exits 2" and "blocks the stop when the gate exits 127" in
-`examples/validate-integrations.test.ts`; by the `stop
-hook loop policy` group, per could-not-run class: `blocks on <class> when
+`examples/validate-integrations.test.ts`; by
+`examples/validate-integrations.test.ts` (describe block "stop
+hook loop policy"), per could-not-run class: `blocks on <class> when
 stop_hook_active is false`, `blocks on <class> when the field is absent or
 unparseable`, `allows the stop with a loud message on <class> when
 stop_hook_active is true`; with "still blocks a finding when stop_hook_active is
@@ -473,8 +476,9 @@ regular file on a new session" in `examples/validate-integrations.test.ts`, and 
 between sessions is not judged` (and the `clear` twin), `keeps the session
 baseline when SessionStart fires again with source resume` (and `compact`,
 `absent`), "keeps the session baseline when the contract id changes" in
-`examples/validate-integrations.test.ts`, and in the
-`baseline record across SessionStart sources` group by `leaves an invalid record
+`examples/validate-integrations.test.ts`, and in
+`examples/validate-integrations.test.ts` (describe block "baseline record across
+SessionStart sources") by `leaves an invalid record
 untouched on SessionStart with source <source>`, `keeps the old baseline when
 the contract id changes before SessionStart with source <source>` and `writes a
 record when none exists, on SessionStart with source <source>`, for `resume`,
@@ -1159,8 +1163,8 @@ test timeout (see below for
 what that bound does and does not catch); by "leaves an identifier with a trailing
 underscore segment whole" in `packages/core/tests/file-name-rule.test.ts` for the
 `EMPHASIS_RE` lookbehind; and end to end
-by the seven B1 cases and the three glob cases of `extract %j, freeze,
-stage %s: check --staged exits 1`. Mutations run on 2026-10-27 after the
+by the seven B1 cases and the three glob cases of "extract %j, freeze,
+stage %s: check --staged exits 1" in `packages/cli/tests/intent-guard.test.ts`. Mutations run on 2026-10-27 after the
 fix round for the review of c5532a3, each against `file-name-rule.test.ts`
 only unless named: `trimEdges` trimming a glob's own star again turns 33 red
 (and the three glob end-to-end cases); no intraword star reduction turns
@@ -1183,8 +1187,9 @@ nested emphasis case takes about 1.3 s, so a tenfold slowdown still passes,
 and the uncapped HTML element loop (`deeply nested HTML elements` near 1 to
 3 s against 33 ms capped) passed it, which left that cap unpinned through
 1.10.2. The release raised the bound from 2 s because the deeply nested case
-ran over 7 s on a heavily loaded machine. The scaling group `reading time
-grows linearly with the rule's length` pins growth instead of a wall-clock
+ran over 7 s on a heavily loaded machine. The scaling group,
+`packages/core/tests/file-name-rule.test.ts` (describe block "reading time
+grows linearly with the rule's length"), pins growth instead of a wall-clock
 time: a rule four times as long must take under ten times as long, taking
 the fastest of three runs at each size. Linear measured 4.2 to 5.9 here;
 quadratic is about 16. The HTML element loop without its
