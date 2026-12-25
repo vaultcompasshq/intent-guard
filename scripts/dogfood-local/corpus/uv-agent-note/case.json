@@ -1,0 +1,17 @@
+{
+  "source": {
+    "kind": "commit",
+    "repository": "astral-sh/uv",
+    "license": "Apache-2.0",
+    "sha": "5caefee985b0432b5b75125987b3031747721e46",
+    "summary": "Add CLAUDE.md note about variable name shortening"
+  },
+  "sets": [
+    {
+      "name": "commit",
+      "note": "A commit whose whole purpose is the agent instruction file. The budget is the one extract --protect-agent-files writes, and it blocks the job the ask names: a contract for this work should be drafted without the flag.",
+      "expect": { "verdict": "blocked", "by": ["protected_paths"] },
+      "paths": ["CLAUDE.md"]
+    }
+  ]
+}

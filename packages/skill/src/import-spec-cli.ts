@@ -6,10 +6,12 @@ import {
   writeContract,
 } from "@vaultcompass/intent-guard-core";
 import {
+  agentFileSuggestionLine,
   isHelpFlag,
   isVersionFlag,
   missingValue,
   pathSuggestionLine,
+  unprotectedAgentGlobs,
   printUsage,
   printVersion,
 } from "./usage.js";
@@ -192,6 +194,17 @@ try {
   console.error(reviewLines.join("\n"));
   for (const warning of imported.warnings) console.error(`warning: ${warning}`);
   if (imported.pathSuggestions.length > 0) console.error(pathSuggestionLine(imported.pathSuggestions));
+  // Suggested only, with no flag to write it: a pull request runner can
+  // import and freeze a spec with nobody reading the draft in between.
+  const suggestedProtectedPaths = unprotectedAgentGlobs(contract.budget?.protected_paths);
+  if (suggestedProtectedPaths.length > 0) {
+    console.error(
+      agentFileSuggestionLine(
+        suggestedProtectedPaths,
+        "add them to the draft's budget before freeze to accept",
+      ),
+    );
+  }
   const replaced = [...(loaded.replaced ?? []), ...imported.replaced];
   if (args.verbose) {
     for (const entry of replaced) {
@@ -221,6 +234,7 @@ try {
       sections: imported.sections,
       warnings: imported.warnings,
       suggested_allowed_paths: imported.pathSuggestions,
+      suggested_protected_paths: suggestedProtectedPaths,
       replaced,
       contract_yaml: stringify(contract),
     }),

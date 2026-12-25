@@ -18,7 +18,12 @@
  */
 
 import { readFileSync } from "node:fs";
-import { ConfigError, StateDirError, TrustBaseError } from "@vaultcompass/intent-guard-core";
+import {
+  AGENT_INSTRUCTION_GLOBS,
+  ConfigError,
+  StateDirError,
+  TrustBaseError,
+} from "@vaultcompass/intent-guard-core";
 
 /**
  * A refused state directory is a designed outcome with a message written for a
@@ -104,6 +109,23 @@ export function listValueAt(argv: string[], i: number): string | undefined {
  */
 export function pathSuggestionLine(globs: string[]): string {
   return `suggestion: budget.allowed_paths could be ${globs.join(", ")} (not written; add them to the draft's budget before freeze to accept)`;
+}
+
+/**
+ * The agent instruction globs a draft does not protect yet: the list minus
+ * every glob the draft's budget.protected_paths holds as the same string.
+ */
+export function unprotectedAgentGlobs(protectedPaths: readonly string[] = []): string[] {
+  return AGENT_INSTRUCTION_GLOBS.filter((glob) => !protectedPaths.includes(glob));
+}
+
+/**
+ * The stderr line for the agent instruction files a contract can protect,
+ * the counterpart of pathSuggestionLine. `accept` says how to accept it,
+ * because only extract has a flag for it.
+ */
+export function agentFileSuggestionLine(globs: readonly string[], accept: string): string {
+  return `suggestion: budget.protected_paths could be ${globs.join(", ")} (agent instruction files; not written; ${accept})`;
 }
 
 /** True when this token, in flag position, is a help request. */

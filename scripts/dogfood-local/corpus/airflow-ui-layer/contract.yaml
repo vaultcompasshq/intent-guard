@@ -1,0 +1,25 @@
+contract_id: ic-20261225-aflflo
+version: "1.0.0"
+original_ask: "Add Flo, a component layer over the UI library, with a boundary lint rule. Done when the boundary rule has tests."
+in_scope:
+  - "Add Flo, a component layer over the UI library, with a boundary lint rule"
+out_of_scope: []
+constraints: []
+acceptance_criteria:
+  - id: ac-1
+    description: "the boundary rule has tests"
+    testable: true
+frozen_at: "2026-12-25T00:00:00Z"
+frozen_by: user
+approval:
+  approved_by: corpus
+  approved_at: "2026-12-25T00:00:00Z"
+pivot_log: []
+budget:
+  protected_paths:
+    - "**/AGENTS.md"
+    - "**/CLAUDE.md"
+    - "**/GEMINI.md"
+    - ".cursor/rules/**"
+    - ".continue/rules/**"
+    - ".kiro/steering/**"

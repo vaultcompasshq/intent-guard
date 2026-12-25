@@ -42,7 +42,11 @@ wildcards are `*`, `**` and `?` only, see
 budget block from a fenced yaml block in a superpowers spec, and otherwise the
 drafted contract is hand-edited before `intent-guard freeze`. Both `extract`
 and `import-spec` print the paths an ask names as suggested `allowed_paths`
-globs; a suggestion is never written into the draft.
+globs; a suggestion is never written into the draft. An agent instruction file
+such as `AGENTS.md` or `CLAUDE.md` is a control too: `extract
+--protect-agent-files` adds the
+[agent instruction files](docs/cli-reference.md#agent-instruction-files) to
+`protected_paths`.
 
 For out_of_scope items, drift prefers path matches to file-name keywords:
 when a keyword inside a changed file's name ("sync" in `SyncStatus.tsx`) is

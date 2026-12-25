@@ -10,6 +10,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 ### Added
 
 - `pnpm dogfood:local`, a maintainer script that runs `check --paths` from the CLI built in the working tree over a checked-in corpus (changed paths from ten public commits, plus hand-written edges) and, with `--compare`, exits non-zero with a per-case difference when a verdict, a judged path or a message differs from the recorded baseline (issue 94). It installs nothing and only reads the corpus. Nothing shipped in the package changes.
+- `extract --protect-agent-files` writes the agent instruction files into the draft's `budget.protected_paths`: `**/AGENTS.md`, `**/CLAUDE.md`, `**/GEMINI.md`, `.cursor/rules/**`, `.continue/rules/**` and `.kiro/steering/**`, whether or not the files exist (issues 170 and 120). Without the flag the drafted contract is unchanged; `extract` and `import-spec` now suggest the ones the draft does not already protect in a new `suggested_protected_paths` JSON field and one stderr line. `import-spec` only suggests, and has no such flag. Spellings are canonical and case-sensitive: `Gemini.md` is not matched. See [the reference](./docs/cli-reference.md#agent-instruction-files). The `dogfood:local` corpus gains two public commits that edit such a file.
 
 ### Changed
 

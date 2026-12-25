@@ -1,6 +1,113 @@
 {
   "version": 1,
   "cases": {
+    "airflow-ui-layer": {
+      "commit": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "hard_block",
+            "ok": false,
+            "violations": [
+              {
+                "fingerprint": "a3f695b6886e0249af7923733234837fe97023e0cc8394b57f018c7f115c43ba",
+                "matched": [
+                  "airflow-core/src/airflow/ui/AGENTS.md"
+                ],
+                "message": "Touched protected path(s): airflow-core/src/airflow/ui/AGENTS.md",
+                "rule": "protected_paths",
+                "severity": "hard_block"
+              }
+            ]
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [],
+            "findings": [],
+            "overall": 0
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Budget hard_block: Touched protected path(s): airflow-core/src/airflow/ui/AGENTS.md"
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          "airflow-core/src/airflow/ui/.oxfmtrc.json": [],
+          "airflow-core/src/airflow/ui/.oxlintrc.json": [],
+          "airflow-core/src/airflow/ui/AGENTS.md": [
+            "protected_paths"
+          ],
+          "airflow-core/src/airflow/ui/libs/flo/README.md": [],
+          "airflow-core/src/airflow/ui/libs/flo/barrel.test.ts": [],
+          "airflow-core/src/airflow/ui/libs/flo/index.ts": [],
+          "airflow-core/src/airflow/ui/libs/flo/ratchet.json": [],
+          "airflow-core/src/airflow/ui/libs/flo/ratchet.test.ts": [],
+          "airflow-core/src/airflow/ui/rules/airflow-plugin/flo-boundary.js": [],
+          "airflow-core/src/airflow/ui/rules/airflow-plugin/flo-boundary.test.js": [],
+          "airflow-core/src/airflow/ui/rules/airflow-plugin/index.js": [],
+          "airflow-core/src/airflow/ui/tsconfig.app.json": [],
+          "airflow-core/src/airflow/ui/vite.config.ts": [],
+          "contributing-docs/15_node_environment_setup.rst": []
+        },
+        "stderr": []
+      },
+      "without the agent file": {
+        "exitCode": 0,
+        "output": {
+          "budget": {
+            "action": "ok",
+            "ok": true,
+            "violations": []
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [],
+            "findings": [],
+            "overall": 0
+          },
+          "exitCode": 0,
+          "reasons": [],
+          "status": "ok",
+          "warnings": []
+        },
+        "paths": {
+          "airflow-core/src/airflow/ui/.oxfmtrc.json": [],
+          "airflow-core/src/airflow/ui/.oxlintrc.json": [],
+          "airflow-core/src/airflow/ui/libs/flo/README.md": [],
+          "airflow-core/src/airflow/ui/libs/flo/barrel.test.ts": [],
+          "airflow-core/src/airflow/ui/libs/flo/index.ts": [],
+          "airflow-core/src/airflow/ui/libs/flo/ratchet.json": [],
+          "airflow-core/src/airflow/ui/libs/flo/ratchet.test.ts": [],
+          "airflow-core/src/airflow/ui/rules/airflow-plugin/flo-boundary.js": [],
+          "airflow-core/src/airflow/ui/rules/airflow-plugin/flo-boundary.test.js": [],
+          "airflow-core/src/airflow/ui/rules/airflow-plugin/index.js": [],
+          "airflow-core/src/airflow/ui/tsconfig.app.json": [],
+          "airflow-core/src/airflow/ui/vite.config.ts": [],
+          "contributing-docs/15_node_environment_setup.rst": []
+        },
+        "stderr": []
+      }
+    },
     "axum-extract-crate": {
       "commit": {
         "exitCode": 1,
@@ -1283,6 +1390,55 @@
         "stderr": [
           "intent-guard: refusing changed path \"src/../secrets/key.txt\": it contains a \"..\" segment, so the budget globs may not match the file it names. Pass the path relative to the project root in its plain form."
         ]
+      }
+    },
+    "uv-agent-note": {
+      "commit": {
+        "exitCode": 1,
+        "output": {
+          "budget": {
+            "action": "hard_block",
+            "ok": false,
+            "violations": [
+              {
+                "fingerprint": "06b6cc247b415f7e7f49ae862b151cf4554ef57310a51bcbd52a0aeadcd15671",
+                "matched": [
+                  "CLAUDE.md"
+                ],
+                "message": "Touched protected path(s): CLAUDE.md",
+                "rule": "protected_paths",
+                "severity": "hard_block"
+              }
+            ]
+          },
+          "contractFound": true,
+          "contractFrozen": true,
+          "crossSessionDrift": null,
+          "drift": {
+            "action": "proceed",
+            "categories": {
+              "ac_divergence": 0,
+              "constraint_violation": 0,
+              "scope_creep": 0,
+              "undocumented_pivot": 0
+            },
+            "finding_details": [],
+            "findings": [],
+            "overall": 0
+          },
+          "exitCode": 1,
+          "reasons": [
+            "Budget hard_block: Touched protected path(s): CLAUDE.md"
+          ],
+          "status": "blocked",
+          "warnings": []
+        },
+        "paths": {
+          "CLAUDE.md": [
+            "protected_paths"
+          ]
+        },
+        "stderr": []
       }
     }
   }

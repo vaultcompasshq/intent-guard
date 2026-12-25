@@ -5,6 +5,7 @@ import {
   coachMessage,
   draftContractDetailed,
   loadAllConstraints,
+  protectAgentFiles,
   suggestPathBudgets,
   loadConfig,
   scorePrompt,
@@ -13,10 +14,12 @@ import {
 } from "@vaultcompass/intent-guard-core";
 import { validateIntentContract } from "@vaultcompass/intent-guard-schema";
 import {
+  agentFileSuggestionLine,
   isHelpFlag,
   isVersionFlag,
   missingValue,
   pathSuggestionLine,
+  unprotectedAgentGlobs,
   printUsage,
   printVersion,
 } from "./usage.js";
@@ -30,14 +33,17 @@ Flags:
   --text <user ask>          The ask to draft a contract from (required)
   --project <root>           Project root (default: .)
   --protected-path <glob>    Add a glob to budget.protected_paths (repeatable)
+  --protect-agent-files      Add the agent instruction files (AGENTS.md,
+                             CLAUDE.md, GEMINI.md, editor rule directories)
+                             to budget.protected_paths
   --dry-run                  Print the draft without writing it
   --verbose                  Say on stderr which near-duplicate rule each
                              kept rule replaced
   --help, -h                Show this help
   --version, -v              Print the version
 
-With no --protected-path, the draft carries no budget block: budget is
-otherwise authored by hand or by intent-guard import-spec (a fenced yaml
+With neither flag, the draft carries no budget block: budget is otherwise
+authored by hand or by intent-guard import-spec (a fenced yaml
 budget block in a superpowers spec).`;
 
 // A usage error is not a help request: it goes to stderr and exits non-zero.
@@ -70,6 +76,7 @@ function parseArgs(argv: string[]) {
   let projectRoot = ".";
   let userText = "";
   const protectedPaths: string[] = [];
+  let agentFiles = false;
   let dryRun = false;
   let verbose = false;
   let help = false;
@@ -89,6 +96,8 @@ function parseArgs(argv: string[]) {
         );
       }
       protectedPaths.push(value);
+    } else if (arg === "--protect-agent-files") {
+      agentFiles = true;
     } else if (arg === "--dry-run") {
       dryRun = true;
     } else if (arg === "--verbose") {
@@ -115,7 +124,7 @@ function parseArgs(argv: string[]) {
     }
   }
 
-  return { projectRoot, userText, protectedPaths, dryRun, verbose, help, version };
+  return { projectRoot, userText, protectedPaths, agentFiles, dryRun, verbose, help, version };
 }
 
 const args = parseArgs(process.argv.slice(2));
@@ -124,7 +133,7 @@ if (args.version) printVersion();
 
 if (!args.userText) {
   console.error(
-    "Usage: intent-guard-extract --text <user ask> [--project <root>] [--protected-path <glob>]... [--dry-run]",
+    "Usage: intent-guard-extract --text <user ask> [--project <root>] [--protected-path <glob>]... [--protect-agent-files] [--dry-run]",
   );
   process.exit(1);
 }
@@ -144,9 +153,17 @@ if (args.verbose) {
   }
 }
 // Printed, never written: the draft keeps no budget unless --protected-path
-// asked for one.
+// or --protect-agent-files asked for one.
 const suggestedAllowedPaths = suggestPathBudgets(args.userText, args.projectRoot);
 if (suggestedAllowedPaths.length > 0) console.error(pathSuggestionLine(suggestedAllowedPaths));
+const protectedPaths = args.agentFiles ? protectAgentFiles(args.protectedPaths) : args.protectedPaths;
+// Empty once the draft protects the whole list, by the flag or by hand.
+const suggestedProtectedPaths = unprotectedAgentGlobs(protectedPaths);
+if (suggestedProtectedPaths.length > 0) {
+  console.error(
+    agentFileSuggestionLine(suggestedProtectedPaths, "pass --protect-agent-files to write them"),
+  );
+}
 const scored = scorePrompt(args.userText, {
   constraints: loaded.constraints.map((c) => c.rule),
   hasAcceptanceCriteria: /\b(verify|test|should|must|done)\b/i.test(args.userText),
@@ -155,10 +172,10 @@ const coaching = coachMessage(scored, args.userText);
 // extract only ever writes an UNFROZEN draft. Approval is a separate,
 // deliberate step: intent-guard-freeze.
 const contract = draft;
-// With no --protected-path, the draft carries no budget block at all, so
-// existing callers see byte-identical output to before this flag existed.
-if (args.protectedPaths.length > 0) {
-  contract.budget = { protected_paths: args.protectedPaths };
+// With neither flag, the draft carries no budget block at all, so existing
+// callers get the same contract as before the flags existed.
+if (protectedPaths.length > 0) {
+  contract.budget = { protected_paths: protectedPaths };
 }
 const validation = validateIntentContract(contract);
 const needsCoaching =
@@ -179,6 +196,7 @@ console.log(
     loaded_constraint_files: loaded.loadedFiles,
     replaced,
     suggested_allowed_paths: suggestedAllowedPaths,
+    suggested_protected_paths: suggestedProtectedPaths,
     prompt_score: scored.score,
     needs_coaching: needsCoaching,
     coaching,
