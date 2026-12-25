@@ -100,8 +100,10 @@ is written earlier in the same step.
 ## The action tag and the installed package can be different numbers
 
 They are not right now: the workflow example in README's "GitHub Action"
-section pins `vaultcompasshq/intent-guard@v1.13.1`, and the paragraph after
-it says that tag installs `@vaultcompass/intent-guard@1.13.1`,
+section pins `vaultcompasshq/intent-guard` by commit SHA, with `# v1.13.1` as
+a comment, and the paragraph after it says that
+`vaultcompasshq/intent-guard@v1.13.1` installs
+`@vaultcompass/intent-guard@1.13.1`,
 because this release moved the action tag and the packages together. They
 diverged briefly at 1.5.3, an action-only tag documented under the
 CHANGELOG heading `[1.5.3] - 2026-09-20` that moved the workflow file without
@@ -1524,9 +1526,11 @@ check against` with no check mark, never the ok line, whenever
 then `Skipped:` with the reason
 (`packages/core/src/report.ts#renderConductorReportMarkdown`), and
 `report --json` carries it as `gate.skipReason`. With a contract present,
-frozen or not, nothing changed: status `ok` or `blocked` as before, the
-same ok line byte for byte, and no `skipReason` key. With require-frozen
-on, a missing contract still blocks.
+frozen or not, status is `ok` or `blocked` as before, with no `skipReason`
+key. When at least one path changed, the ok line is the same as before, byte
+for byte: `Intent Guard gate: ok` after the check mark. When no path changed,
+that line reads `Intent Guard gate: ok, 0 changed paths judged` instead. With
+require-frozen on, a missing contract still blocks.
 
 The status stays `ok` on purpose. Conductor 0.16.0 reads only `ok` and
 `blocked` from this gate's `status` and raises
@@ -1543,7 +1547,9 @@ with a contract present exactly as before, require-frozen on or off"); by
 `packages/core/tests/empty-scope-fail-closed.test.ts` ("returns status ok
 / exitCode 0 with a skipReason when no contract resolves and requireFrozen
 is false"); by `packages/skill/tests/cli.test.ts` ("--no-require-frozen
-allows a missing contract and says nothing was checked"); by
+allows a missing contract and says nothing was checked" and "says ok with 0
+changed paths judged when no path was given, consistent with the JSON
+(2026-11-08 re-grade N2)"); by
 `packages/skill/tests/gate-parity.test.ts` ("passes a missing contract
 under --no-require-frozen as before, plus a skipReason"); and by
 `packages/cli/tests/audit-2026-11-01.test.ts` ("prints a skipped line,
