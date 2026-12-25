@@ -11,7 +11,8 @@ rather than a design under review. Read [docs/cli-reference.md](./docs/cli-refer
 for the surface you are changing and [docs/release/stability-policy.md](./docs/release/stability-policy.md)
 for what a version number promises, since some of that surface is a contract
 and cannot change without a major release. Cross-cutting action and hygiene
-claims, each tied to a line, are in [docs/INVARIANTS.md](./docs/INVARIANTS.md).
+claims, each tied to named code and tests, are in
+[docs/INVARIANTS.md](./docs/INVARIANTS.md).
 
 Open an issue before a large change. A small fix can go straight to a pull
 request.
@@ -90,11 +91,64 @@ then run both gates:
   en dash fails, including in a file the hash scan allowlists. A machine-specific
   absolute path fails: a home directory, `/var/folders`, or `/private`, with two
   segments under that root. `pnpm lint` prints the offending file and line and
-  points back at this section.
+  points back at this section. It then runs the citation check described in the
+  next section.
 
 **Git history:** Older commits may still mention product names. Cleaning **current**
 files is required; rewriting **history** needs `git filter-repo` and a force-pushed
 `main` (coordinate with maintainers -- usually not worth it once HEAD is clean).
+
+---
+
+## Citations in docs/INVARIANTS.md
+
+`pnpm lint` runs `scripts/check-invariant-citations.mjs`, which reads
+`docs/INVARIANTS.md` and checks that every cited symbol and every cited test
+title exists in the cited file. Code is cited by name, never by line, with the
+path from the repository root:
+
+- `packages/core/src/gate.ts#checkGate` for a top-level function, const, let,
+  class, type, interface, enum or namespace, and `FILE#Class.member` for a
+  member of a top-level class. The file is a `.ts` file under
+  `packages/*/src/`, `packages/*/tests/` or `examples/`, or a `.mjs` file under
+  `scripts/`.
+- `integrations/hooks/conductor-lib.sh#intent_guard_bin` for a function or
+  variable declared at the start of a line in a hook script.
+- `action.yml#runs.steps.install` or `action.yml#inputs.version` for a dotted
+  key path in `action.yml`, a workflow under `.github/workflows/`, or a
+  `.yml.sample` under `integrations/github-actions/`. A list entry is named by
+  its `id`; for a step with no `id`, cite the `steps` key and name the step in
+  words.
+
+A name that is not declared fails, with the nearest declared names, so a rename
+fails the check and a moved line does not matter. Where a claim is about a line
+inside a function or a step, cite the function or the step.
+
+A line citation (`gate.ts:117`, `action.yml:10-12`, `README.md:249`, or a bare
+line number in backticks) fails outright, because a line that exists is not
+evidence that it is the code the sentence is about. So do the common prose
+forms beside a source path, such as `action.yml line 10` and
+`line 10 of action.yml`. Other wordings (`near line 10`, a spelled-out number)
+are not caught, so do not write a line number beside a path at all. For a file
+that is not a source file, name the key or the section in words.
+
+A test title is cited in double quotes and must exist exactly. Written before
+the file (`"a", "b" and "c" in FILE`, or `"title" in the same file`, meaning the
+test file named last before it) it must be a runnable `it` or `test`. Written
+after the file (`FILE ("a" and "b")`, `FILE's "title"`, or
+`FILE (describe block "group", "a" and "b")`) it may also be a `describe`
+title. A skipped test does not count. The file may be in backticks. A test whose
+title is a template literal cannot be cited; cite its `describe` block.
+
+A form this check cannot read fails rather than passing: a single-quoted or
+backtick title directly before `in FILE`, `FILE by "title"`, a quoted title
+with no `in`, `in the same file` with no test file named before it, or a path
+prefixed with `./`. Two things do pass unread: a backtick title that is not
+directly beside a file path (`in the same file` included), and every name after the twentieth in one list.
+
+A passing check means the cited names exist. It does not show that the cited
+code or test is what the claim beside it is about. That is a reading of the
+code, done when the citation is written or changed.
 
 ---
 
