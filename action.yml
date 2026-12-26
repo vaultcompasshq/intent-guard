@@ -59,8 +59,12 @@ inputs:
       Git ref the changed paths are measured against. intent-guard judges the
       paths changed since the merge base with this ref.
 
+      Give a full ref name (`refs/remotes/origin/main`) or a full commit id. A
+      bare tag name, a shortened commit id and a short name that matches more
+      than one ref are refused, exit 2.
+
       Left at the default, this is decided by the event: on a `pull_request`
-      event the action passes `origin/$GITHUB_BASE_REF`. On any other event
+      event the action passes `refs/remotes/origin/$GITHUB_BASE_REF`. On any other event
       there is nothing to decide it, so `base` or `paths` has to be set and the
       action refuses the run otherwise. That refusal is deliberate: the gate
       PASSES on an empty path set (there is nothing to judge), so a push run
@@ -91,9 +95,10 @@ inputs:
       head-side change to any of them is reported as a proposal and ignored.
 
       Left at the default, this is decided by the event: on a `pull_request`
-      event the action passes `origin/$GITHUB_BASE_REF`, and on any other event
-      it passes nothing and behaviour is unchanged. Set it to a ref to point
-      pull-request mode at a different base.
+      event the action passes `refs/remotes/origin/$GITHUB_BASE_REF`, and on
+      any other event it passes nothing and behaviour is unchanged. Set it to a
+      full ref name or a full commit id to point pull-request mode at a
+      different base; the names refused for `base` are refused here too.
 
       There is deliberately NO value that turns pull-request mode off, and
       `off` is refused with an error rather than ignored, in any capitalisation.
@@ -680,15 +685,14 @@ runs:
         # yet trusted, so the event decides the default and no workflow has to
         # remember to.
         #
-        # origin/ prefixed, not bare: GITHUB_BASE_REF is a branch NAME
-        # ("main"), and after actions/checkout only the remote-tracking ref
-        # exists locally. A bare "main" would resolve to nothing on a
-        # detached-HEAD checkout and intent-guard would exit 2, which is safe
-        # but for the wrong reason.
+        # The full ref name: GITHUB_BASE_REF is a branch NAME ("main"), and
+        # after actions/checkout only the remote-tracking ref exists locally.
+        # refs/remotes/origin/main is that ref and nothing else, whatever
+        # other refs the checkout has.
         if [[ -n "${IG_BASE}" ]]; then
           ARGS+=(--base "${IG_BASE}")
         elif [[ -n "${GITHUB_BASE_REF:-}" ]]; then
-          ARGS+=(--base "origin/${GITHUB_BASE_REF}")
+          ARGS+=(--base "refs/remotes/origin/${GITHUB_BASE_REF}")
         fi
 
         # --trust-base decides WHERE THE RULES COME FROM, which is a different
@@ -701,7 +705,7 @@ runs:
         if [[ -n "${IG_TRUST_BASE}" ]]; then
           ARGS+=(--trust-base "${IG_TRUST_BASE}")
         elif [[ -n "${GITHUB_BASE_REF:-}" ]]; then
-          ARGS+=(--trust-base "origin/${GITHUB_BASE_REF}")
+          ARGS+=(--trust-base "refs/remotes/origin/${GITHUB_BASE_REF}")
         else
           # Reached only when the validate step was satisfied by `base` or
           # `paths` off a pull request. Those decide which paths are judged and

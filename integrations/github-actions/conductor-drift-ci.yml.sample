@@ -64,5 +64,5 @@ jobs:
           git fetch origin "$BASE_REF"
           "$RUNNER_TEMP/ig/bin/intent-guard" check \
             --project . \
-            --base "origin/$BASE_REF" \
-            --trust-base "origin/$BASE_REF"
+            --base "refs/remotes/origin/$BASE_REF" \
+            --trust-base "refs/remotes/origin/$BASE_REF"

@@ -61,8 +61,8 @@ jobs:
           git fetch origin "$BASE_REF"
           "$RUNNER_TEMP/ig/bin/intent-guard" check \
             --project . \
-            --base "origin/$BASE_REF" \
-            --trust-base "origin/$BASE_REF"
+            --base "refs/remotes/origin/$BASE_REF" \
+            --trust-base "refs/remotes/origin/$BASE_REF"
 
       # --trust-base reads .vault-guard.json from the base branch too, so a
       # pull request cannot add an allowlist entry that silences its own leak.
@@ -71,4 +71,4 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          "$RUNNER_TEMP/vg/bin/vault-guard" scan . --format text --trust-base "origin/$BASE_REF"
+          "$RUNNER_TEMP/vg/bin/vault-guard" scan . --format text --trust-base "refs/remotes/origin/$BASE_REF"

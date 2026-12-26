@@ -16,7 +16,7 @@ There is no `version` input in that example because the default is the version
 the action shipped with, so the tag you pin the action to is the version that
 judges the pull request.
 
-It decides both refs from the event: `--base origin/$GITHUB_BASE_REF` for the
+It decides both refs from the event: `--base refs/remotes/origin/$GITHUB_BASE_REF` for the
 paths it judges, and `--trust-base` for where the contract, the config and the
 contracts archive are read from. A workflow that forgets `--trust-base` reads
 the rules out of the branch it is judging, so a pull request can widen its own
@@ -30,8 +30,8 @@ pass or fail is what branch protection reads.
 Use these when the action does not fit: a self-hosted runner without registry
 access, a job that has to do something between the steps, or a repository that
 pins its own copy of the workflow. They are the manual alternative, not the
-starting point. Both pass `--base "origin/$BASE_REF"` and
-`--trust-base "origin/$BASE_REF"`, the same pair the action builds, and both
+starting point. Both pass `--base "refs/remotes/origin/$BASE_REF"` and
+`--trust-base "refs/remotes/origin/$BASE_REF"`, the same pair the action builds, and both
 pin an exact released version rather than `@latest`. Keep both flags in any
 copy that runs on a pull request. When `check` is given `--base` without
 `--trust-base` and the change edits the contract, `config.yaml` or the
@@ -60,7 +60,7 @@ The sample lets the gate list the pull request's changes itself, from the
 merge base with the base branch, and reads the rules from that same base:
 
 ```bash
-"$RUNNER_TEMP/ig/bin/intent-guard" check --project . --base "origin/$BASE_REF" --trust-base "origin/$BASE_REF"
+"$RUNNER_TEMP/ig/bin/intent-guard" check --project . --base "refs/remotes/origin/$BASE_REF" --trust-base "refs/remotes/origin/$BASE_REF"
 ```
 
 `intent-guard check` is the full gate: it scores drift and enforces the contract's
@@ -83,7 +83,7 @@ That workflow installs `@vaultcompass/vault-guard@1.13.3` the same way, runs
 the same gate check, then runs:
 
 ```bash
-"$RUNNER_TEMP/vg/bin/vault-guard" scan . --format text --trust-base "origin/$BASE_REF"
+"$RUNNER_TEMP/vg/bin/vault-guard" scan . --format text --trust-base "refs/remotes/origin/$BASE_REF"
 ```
 
 `--trust-base` reads `.vault-guard.json` from the base branch, so a pull request

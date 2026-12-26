@@ -765,10 +765,9 @@ describe("action.yml installs the gate from outside the tree it judges", () => {
 
 describe("action.yml runs the installed binary and nothing else", () => {
   it("calls the gate by absolute path, with an absolute project root", () => {
-    // origin/ prefixed, not bare: GITHUB_BASE_REF is a branch NAME, and after
-    // actions/checkout only the remote-tracking ref exists locally. A bare
-    // "main" resolves to nothing on a detached-HEAD checkout, and intent-guard
-    // exits 2 for a reason that has nothing to do with the change.
+    // The full ref name: GITHUB_BASE_REF is a branch NAME, and after
+    // actions/checkout only the remote-tracking ref exists locally. The full
+    // name is that ref and nothing else, whatever other refs the checkout has.
     //
     // --project absolute because this step runs from the runner temp: a
     // relative root would resolve against that instead of the checkout.
@@ -779,9 +778,9 @@ describe("action.yml runs the installed binary and nothing else", () => {
       "--project",
       `${run.harness.workspace}/.`,
       "--base",
-      "origin/main",
+      "refs/remotes/origin/main",
       "--trust-base",
-      "origin/main",
+      "refs/remotes/origin/main",
     ]);
     expect(run.harness.gateBin).toBe(
       join(run.harness.runnerTemp, "intent-guard-action/bin/intent-guard"),
