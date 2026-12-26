@@ -537,7 +537,7 @@ gave. Accepted:
 | a full ref name | `refs/remotes/origin/main`, `refs/tags/v1.2.0` |
 | a full commit id | the 40 digits (64 in a SHA-256 repository) |
 | a short name that is one branch and that no tag has | `origin/main`, `main` |
-| `HEAD`, usually with parent steps | `HEAD~1` |
+| `HEAD`, alone or with parent steps (see the table below for `HEAD` alone) | `HEAD~1` |
 
 Each may be followed by parent steps (`~1`, `^2`) or `^{commit}`. Everything
 else is exit 2, with a line that says what to pass:
@@ -545,11 +545,12 @@ else is exit 2, with a line that says what to pass:
 - a bare tag name: `v1.2.0` becomes `refs/tags/v1.2.0`;
 - a shortened commit id or a `git describe` name: pass the full id;
 - a short name that more than one ref has: pass the full ref name;
-- `FETCH_HEAD`, `ORIG_HEAD`, `@`, `@{u}` and reflog positions;
+- `FETCH_HEAD`, `ORIG_HEAD` and any other capital name ending in `_HEAD`,
+  `@{u}` and reflog positions, and `@` (pass `HEAD`);
 - `origin` alone, and names starting `heads/`, `tags/` or `remotes/`;
 - a local branch written like a remote one (`origin/x`) when that remote branch
-  is not in the checkout;
-- `refs/remotes/origin/HEAD` when it is not a symbolic ref;
+  is not in the checkout, whether or not a remote is configured;
+- `refs/remotes/origin/HEAD`, or `origin/HEAD`, when it is not a symbolic ref;
 - an empty value, a leading dash, a colon, `..`, a backslash, white space.
 
 In CI, pass `refs/remotes/origin/<base branch>`.

@@ -36,6 +36,10 @@ const DIST = join(import.meta.dirname, "..", "dist");
 const HOOKS = join(import.meta.dirname, "..", "..", "..", "integrations", "hooks");
 const CONTRACT = ".intent-guard/intent-contract.yaml";
 const TIMEOUT = 120_000;
+const PINS = "-c core.useReplaceRefs=false -c core.commitGraph=false ";
+
+/** Whether the temporary directory is on a disk that ignores case. */
+const IGNORES_CASE = existsSync(tmpdir().toUpperCase()) && existsSync(tmpdir().toLowerCase());
 
 type Flag = "--base" | "--trust-base";
 const FLAGS: Flag[] = ["--base", "--trust-base"];
@@ -206,7 +210,7 @@ function expectUsed(flag: Flag, name: string, result: RunResult, commit: string)
   if (flag === "--trust-base") expect(JSON.parse(result.stdout).trustBase.ref).toBe(name);
 }
 
-const NAMES_THE_FIX = /[Pp]ass (the full|refs\/)|pass HEAD/;
+const NAMES_THE_FIX = /[Pp]ass (the full|refs\/|HEAD)/;
 
 function expectRefused(result: RunResult, says?: string): void {
   expect({ code: result.code, stdout: result.stdout }).toEqual({ code: 2, stdout: "" });
@@ -306,12 +310,29 @@ for (const flag of FLAGS) {
       expectRefused(await judge(f.dir, flag, "origin/main"), "the name is ambiguous");
       git(f.dir, ["update-ref", "-d", "refs/remotes/origin/main"]);
       expectRefused(await judge(f.dir, flag, "origin/main"), "pass refs/heads/origin/main");
+      git(f.dir, ["remote", "remove", "origin"]);
+      expectRefused(await judge(f.dir, flag, "origin/main"), "pass refs/heads/origin/main");
+    });
+
+    it("does not take a ref nested below the name for the name", async () => {
+      const f = make(flag);
+      plant(f, "refs/remotes/origin/release/x");
+      for (const name of ["origin/release", "refs/remotes/origin/release"]) {
+        expectRefused(await judge(f.dir, flag, name), "does not resolve to a commit");
+      }
+    });
+
+    it("names the remote branch when only that one has the short name", async () => {
+      const f = make(flag);
+      git(f.dir, ["branch", "-q", "-D", "main"]);
+      expectRefused(await judge(f.dir, flag, "main"), "pass refs/remotes/origin/main");
+      expect((await judge(f.dir, flag, "absent")).stderr).not.toContain("refs/remotes/origin/absent");
     });
 
     it("refuses reserved names whatever refs carry them", async () => {
       const f = make(flag);
       git(f.dir, ["update-ref", "ORIG_HEAD", f.other]);
-      const reserved = ["remotes/origin/main", "heads/main", "tags/x", "origin", "FETCH_HEAD", "ORIG_HEAD"];
+      const reserved = ["remotes/origin/main", "heads/main", "tags/x", "origin", "FETCH_HEAD", "ORIG_HEAD", "X2_HEAD"];
       for (const name of reserved) {
         plant(f, `refs/heads/${name}`);
         const result = await judge(f.dir, flag, name);
@@ -335,6 +356,13 @@ for (const flag of FLAGS) {
       plant(f, "refs/tags/HEAD");
       expectUsed(flag, "HEAD~2", await judge(f.dir, flag, "HEAD~2"), "main");
       git(f.dir, ["checkout", "-q", "--detach", f.head]);
+      expectUsed(flag, "HEAD~2", await judge(f.dir, flag, "HEAD~2"), "main");
+    });
+
+    it.skipIf(!IGNORES_CASE)("HEAD may spell its branch in another case on a disk that ignores case", async () => {
+      const f = make(flag);
+      git(f.dir, ["symbolic-ref", "HEAD", "refs/heads/Feature"]);
+      expectUsed(flag, "origin/main", await judge(f.dir, flag, "origin/main"), "main");
       expectUsed(flag, "HEAD~2", await judge(f.dir, flag, "HEAD~2"), "main");
     });
 
@@ -431,14 +459,27 @@ exit $status`,
           expect(call).not.toMatch(/HEAD/);
         }
         for (const call of calls) {
-          expect(call).toContain("-c core.useReplaceRefs=false -c core.commitGraph=false ");
+          expect(call.startsWith(PINS)).toBe(true);
         }
       }
     });
 
     it("a git call that fails is exit 2, never a missing ref", async () => {
       const f = make(flag);
-      for (const failing of ["for-each-ref", "symbolic-ref", "remote", "rev-parse"]) {
+      const steps: [string, string][] = [
+        ["symbolic-ref", "git could not read HEAD"],
+        ["show-ref", "no commit at HEAD"],
+        ["remote", "git could not list the remotes"],
+        ["for-each-ref", "git could not list the refs"],
+        ["rev-parse", "Nothing was checked."],
+        ...(flag === "--base"
+          ? [["diff", "cannot list paths changed"] satisfies [string, string]]
+          : [
+              ["ls-tree", "git ls-tree failed"] satisfies [string, string],
+              ["cat-file", "would not return its contents"] satisfies [string, string],
+            ]),
+      ];
+      for (const [failing, says] of steps) {
         const { env } = wrapGit(
           f.dir,
           `case " $* " in *" ${failing} "*) exit 128 ;; esac
@@ -446,6 +487,7 @@ exec "$REAL" "$@"`,
         );
         const result = await judge(f.dir, flag, "origin/main", env);
         expect({ failing, code: result.code, stdout: result.stdout }).toEqual({ failing, code: 2, stdout: "" });
+        expect(result.stderr).toContain(says);
       }
     });
 
@@ -476,6 +518,10 @@ exec "$REAL" "$@"`,
     });
 
     it("refuses @, an upstream and a reflog position", async () => {
+      const f = make(flag);
+      for (const name of ["@", "@~1"]) {
+        expectRefused(await judge(f.dir, flag, name), "Pass HEAD, with a parent step such as HEAD~1");
+      }
       await refuseForms(["@", "@~1", "@{u}", "main@{u}", "main@{0}", "@{-1}"]);
     });
 
@@ -571,6 +617,37 @@ exec "${process.execPath}" "${join(DIST, "check-cli.js")}" "$@"
     const block = await hook("conductor-stop-check.sh", "{}");
     expect({ code: block.code, stdout: block.stdout }).toEqual({ code: 2, stdout: "" });
     expect(block.stderr).toContain("budget allows 3");
+  });
+});
+
+describe("every git call that reads the base, the head or the change is pinned", { timeout: TIMEOUT }, () => {
+  it("with both flags, --staged and an archived contract", async () => {
+    const f = make("--trust-base");
+    const { env, log } = wrapGit(f.dir, 'exec "$REAL" "$@"');
+    await run("check-cli.js", [
+      "--project", f.dir, "--base", "main", "--trust-base", "origin/main", "--staged",
+      "--previous-contract", "ic-20261226-aaaaaa", "--json",
+    ], env);
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    expect(calls.some((call) => call.includes("--cached"))).toBe(true);
+    expect(calls.some((call) => call.includes("/contracts/"))).toBe(true);
+    expect(calls.filter((call) => !call.startsWith(PINS))).toEqual([]);
+  });
+
+  it("in the session hooks, through the environment", async () => {
+    const f = make("--base");
+    const { env, log } = wrapGit(
+      f.dir,
+      'printf "seen %s %s %s\\n" "$("$REAL" config --get core.useReplaceRefs)" "$("$REAL" config --get core.commitGraph)" "$GIT_GRAFT_FILE" >>"$MARK"\nexec "$REAL" "$@"',
+    );
+    const hookEnv = { ...env, INTENT_GUARD_DEV_DIST: "" };
+    await exec("bash", [join(HOOKS, "conductor-session-start.sh")], { cwd: f.dir, env: hookEnv, input: "{}" });
+    await exec("bash", [join(HOOKS, "conductor-stop-check.sh")], { cwd: f.dir, env: hookEnv, input: "{}" });
+    const seen = readFileSync(join(dirname(log), "mark"), "utf8").trim().split("\n");
+    expect(readFileSync(log, "utf8")).toContain("...HEAD");
+    expect([...new Set(seen)]).toEqual([
+      expect.stringMatching(/^seen false false \/dev\/null\/intent-guard-no-grafts$/),
+    ]);
   });
 });
 

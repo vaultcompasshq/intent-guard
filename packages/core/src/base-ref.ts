@@ -166,13 +166,17 @@ function listRefs(cwd: string, flag: BaseFlag, ref: string, wanted: string[]): L
 /**
  * The commit HEAD is at. Not a plain lookup of "HEAD": before the first commit
  * that falls through to a tag of that name.
+ *
+ * The ref HEAD points at is read by its full name, not looked for in the
+ * listing. On a disk that ignores case HEAD can say refs/heads/Feature where
+ * the listing says refs/heads/feature, and the checkout is a valid one.
  */
 function headCommit(cwd: string, flag: BaseFlag, ref: string): string {
   const branch = runBaseGit(cwd, ["symbolic-ref", "-q", "HEAD"]);
   let head: string | null = null;
   if (branch.ok) {
-    const [listed] = listRefs(cwd, flag, ref, [branch.stdout.trim()]);
-    if (listed !== undefined) head = resolve(cwd, listed.oid, "commit");
+    const target = runBaseGit(cwd, ["show-ref", "--verify", "--hash", branch.stdout.trim()]);
+    if (target.ok) head = resolve(cwd, target.stdout.trim(), "commit");
   } else if (branch.status === 1) {
     // Exit 1 is git's answer for "HEAD is detached"; anything else is a failure.
     head = resolve(cwd, "HEAD", "commit");
@@ -239,7 +243,14 @@ function resolveName(
 
   // Before any ref is listed: a branch may carry any of these names, and must
   // not be what they mean.
-  if (name === "@" || /^[A-Z_]*_HEAD$/.test(name) || /^(?:heads|tags|remotes)\//.test(name)) {
+  if (name === "@") {
+    throw refuse(
+      flag,
+      ref,
+      "git reads it as another way to write HEAD. Pass HEAD, with a parent step such as HEAD~1.",
+    );
+  }
+  if (/^[A-Z0-9_]*_HEAD$/.test(name) || /^(?:heads|tags|remotes)\//.test(name)) {
     throw refuse(
       flag,
       ref,
@@ -277,8 +288,21 @@ function resolveName(
         `order, not by which one is the base branch. ${PASS_A_FULL_NAME}`,
     );
   }
+  // origin/ is how a remote branch is written whether or not a remote of that
+  // name is configured.
+  const remotePrefixes = [...new Set([...remotes, "origin"])];
   const [only] = found;
-  if (only === undefined) return null;
+  if (only === undefined) {
+    const candidates = remotePrefixes.map((remote) => `refs/remotes/${remote}/${name}`);
+    const [remoteBranch] = listRefs(cwd, flag, ref, candidates);
+    if (remoteBranch === undefined) return null;
+    throw refuse(
+      flag,
+      ref,
+      "it does not resolve to a commit in this repository: no local branch has the name. " +
+        `If you mean the remote branch, pass ${remoteBranch.refName}.`,
+    );
+  }
   const notFetched =
     "In CI, fetch the base branch (actions/checkout with fetch-depth: 0). " +
     `If that is the one you mean, pass ${only.refName}.`;
@@ -290,7 +314,7 @@ function resolveName(
         `was not fetched. ${notFetched}`,
     );
   }
-  const likeRemote = remotes.some((remote) => name.startsWith(`${remote}/`));
+  const likeRemote = remotePrefixes.some((remote) => name.startsWith(`${remote}/`));
   if (only.refName.startsWith("refs/heads/") && likeRemote) {
     throw refuse(
       flag,

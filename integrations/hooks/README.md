@@ -149,8 +149,9 @@ Requirements:
   so `ignore = all` for a submodule, in `.gitmodules` or in git config, does
   not hide a moved submodule pointer or an edit to a tracked file inside its
   checkout; untracked build output inside a submodule does not block. The
-  hooks also export `GIT_NO_REPLACE_OBJECTS=1` and `core.useReplaceRefs=false`
-  (through `GIT_CONFIG_COUNT`) to their own git calls and to the gate they
+  hooks also export `GIT_NO_REPLACE_OBJECTS=1`, `core.useReplaceRefs=false` and
+  `core.commitGraph=false` (through `GIT_CONFIG_COUNT`), and a `GIT_GRAFT_FILE`
+  that cannot exist, to their own git calls and to the gate they
   run, and the gate sets the same for every git call it makes (see
   Requirements above for older git). Revisions are ended with `--`, so a file named like the
   baseline commit id is read as a file.

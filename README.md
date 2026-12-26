@@ -179,8 +179,11 @@ quietly putting the boundary back where it started.
 Both flags take the same names, and each is resolved once, to a commit id. Pass
 a full ref name (`refs/remotes/origin/main`) or a full commit id. A short name
 such as `origin/main` works while it is one branch and no tag has the same name.
-A bare tag name, a shortened commit id, `FETCH_HEAD` and `@{u}` are refused with
-exit 2 and a line that says what to pass. On a disk that ignores case, as macOS
+`HEAD` is accepted, usually with a parent step (`HEAD~1`); alone, only for
+`--base` without `--trust-base`.
+A bare tag name, a shortened commit id, `FETCH_HEAD`, `@{u}`, an `origin/x` that
+is only a local branch, and an `origin/HEAD` that is not a symbolic ref are
+refused with exit 2 and a line that says what to pass. On a disk that ignores case, as macOS
 disks do by default, pass a full commit id. The full list is in
 [How a base is named](./docs/cli-reference.md#how-a-base-is-named).
 

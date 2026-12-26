@@ -256,8 +256,8 @@ do not change what the gate lists", "--staged still lists a staged file when a
 replace ref makes the cached diff empty", "--staged still lists it when
 repository config turns replace refs on" and "--base still lists a committed
 file when a replace ref shows the tip as the base"), and by "a replace ref and a
-graft change nothing" and "uses one commit throughout when the refs move during
-the run" in `packages/skill/tests/base-name.test.ts`.
+graft change nothing", "uses one commit throughout when the refs move during
+the run" and "with both flags, --staged and an archived contract" in `packages/skill/tests/base-name.test.ts`.
 
 ## The base is resolved once, from a name that can mean one thing only
 
@@ -277,8 +277,9 @@ a line that says what to pass:
 - a full ref name (`refs/...`) that `git for-each-ref` lists under exactly that
   name;
 - a short name that is one local branch or one remote branch, and no tag;
-- `HEAD`, taken from `git symbolic-ref` and the same listing, or from the
-  detached id.
+- `HEAD`, taken from `git symbolic-ref` and `git show-ref --verify` on the full
+  ref name it gives, or from the detached id
+  (`packages/core/src/base-ref.ts#headCommit`).
 
 Each may be followed by parent steps (`~1`, `^2`) or `^{commit}`, applied to the
 object id and never to the name. Refused by shape before git is asked anything
@@ -287,7 +288,8 @@ colon, `..`, `@{`, a backslash, white space, a control character and any other
 `^` form. Refused whatever refs exist: `@`, `FETCH_HEAD` and its kind, a name
 starting `heads/`, `tags/` or `remotes/`, and the name of a remote alone. Also
 refused: a name only a tag has, a local branch written like a remote one when
-the remote one is missing, and `refs/remotes/<remote>/HEAD` when it is not a
+the remote one is missing (`origin/x` counts as one with no remote configured),
+and `refs/remotes/<remote>/HEAD` when it is not a
 symbolic ref. A git call that fails is exit 2, never "no such ref".
 
 A base that is `HEAD`, or another commit with `HEAD`'s tree, is refused for
@@ -302,7 +304,9 @@ origin/main, the full names and a full id", "applies parent steps to the
 commit", "refuses origin/main, with or without parent steps, when a tag has the
 name too", "refuses a name only a tag has, and takes the tag by its full name",
 "does not look for a full ref name anywhere else", "refuses origin/main when a
-local branch has the name, with and without the remote one", "refuses reserved
+local branch has the name, with and without the remote one", "does not take a
+ref nested below the name for the name", "names the remote branch when only that
+one has the short name", "refuses reserved
 names whatever refs carry them", "HEAD is where HEAD points, not a branch or tag
 of that name", "HEAD with no commit is refused even when a tag is named HEAD",
 "takes origin/HEAD only when it is a symbolic ref", "refuses a shortened commit
@@ -504,9 +508,12 @@ work-tree diffs, which pass `untracked`
 and the lines from
 `integrations/hooks/conductor-lib.sh#intent_guard_config_index` to
 `integrations/hooks/conductor-lib.sh#GIT_CONFIG_COUNT` add
-`core.useReplaceRefs=false` to the environment's `GIT_CONFIG_COUNT` entries,
-after any already there, for every git call the hooks make and for the gate
-they run. Revisions are ended with `--`
+`core.useReplaceRefs=false` and `core.commitGraph=false` to the environment's
+`GIT_CONFIG_COUNT` entries, after any already there, for every git call the
+hooks make and for the gate they run.
+`integrations/hooks/conductor-lib.sh#GIT_GRAFT_FILE` names a path that cannot
+exist, so no graft file is read. "in the session hooks, through the environment"
+in `packages/skill/tests/base-name.test.ts` pins all three. Revisions are ended with `--`
 (`integrations/hooks/conductor-lib.sh#intent_guard_gate_args`). Pinned by
 `examples/validate-integrations.test.ts` (describe block "stop hook and
 repository git settings", "blocks

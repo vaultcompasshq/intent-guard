@@ -28,8 +28,15 @@ if [[ ! "$intent_guard_config_index" =~ ^[0-9]+$ ]]; then
 fi
 export "GIT_CONFIG_KEY_${intent_guard_config_index}=core.useReplaceRefs"
 export "GIT_CONFIG_VALUE_${intent_guard_config_index}=false"
+# A commit-graph file and a graft file both hold parents that no commit
+# records, so neither is read: the first through one more entry, the second by
+# naming a path that cannot exist.
+intent_guard_config_index=$((intent_guard_config_index + 1))
+export "GIT_CONFIG_KEY_${intent_guard_config_index}=core.commitGraph"
+export "GIT_CONFIG_VALUE_${intent_guard_config_index}=false"
 export GIT_CONFIG_COUNT=$((intent_guard_config_index + 1))
 unset intent_guard_config_index
+export GIT_GRAFT_FILE=/dev/null/intent-guard-no-grafts
 
 # Text made safe to sit inside a JSON string literal. Every control character
 # (0x01 to 0x1F) becomes a space, because JSON forbids them raw and the text is
