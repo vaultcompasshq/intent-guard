@@ -157,6 +157,7 @@ const EVENT_VALUES = new Set([
   "github.event_name",
   "github.sha",
   "github.event.pull_request.head.sha",
+  "github.event.pull_request.base.sha",
 ]);
 
 /** The step's declared env, with the runner's expansion applied. */
@@ -511,6 +512,7 @@ function checkoutPullRequest(harness: Harness, baseFiles: Record<string, string>
     "github.event_name": "pull_request",
     "github.sha": merge,
     "github.event.pull_request.head.sha": head,
+    "github.event.pull_request.base.sha": base,
   };
   return { base, head, merge };
 }
@@ -1043,6 +1045,7 @@ describe("action.yml runs the installed binary and nothing else", () => {
 // Real checkouts: what the step passes, and when it stops instead.
 describe("action.yml: the base commit of a pull request", () => {
   const TIP = "refs/remotes/origin/main";
+  const BASE_SHA = "github.event.pull_request.base.sha";
   const HEAD_SHA = "github.event.pull_request.head.sha";
 
   function pull(inputs: Record<string, string> = {}, files: Record<string, string> = {}): Pull & { harness: Harness } {
@@ -1077,37 +1080,66 @@ describe("action.yml: the base commit of a pull request", () => {
     git(p.harness.workspace, "checkout", "-q", "--detach", id);
   };
 
-  it("is the first parent of GitHub's merge, when that is what is checked out", () => {
+  it("is the first parent of GitHub's merge, not the older commit the event names", () => {
     const p = pull();
+    p.harness.context.github[BASE_SHA] = emptyCommit(p, p.base);
     moveBase(p, "c.txt");
     const run = runGate(p.harness);
     passed(p.base)(run);
     expect(run.stdout).toContain(`base branch main, read at commit ${p.base}`);
   });
 
-  it("is the tip of the base branch for any other checkout, whatever changed there", () => {
-    const tipOf = (p: { harness: Harness }): string => git(p.harness.workspace, "rev-parse", TIP);
+  it("is the event's for any other checkout, never one a ref names", () => {
     // The head commit itself.
     const p = pull();
-    moveBase(p, ".intent-guard/config.yaml");
+    moveBase(p, "c.txt");
     checkout(p, p.head);
-    const run = runGate(p.harness);
-    passed(tipOf(p))(run);
-    expect(run.stdout).toContain(`base branch main, read at commit ${tipOf(p)}`);
+    passed(p.base)(runGate(p.harness));
     // A merge of the author's own: its first parent is not used.
     const q = pull();
-    moveBase(q, "c.txt");
     checkout(q, emptyCommit(q, q.merge, emptyCommit(q, q.base), q.head));
-    passed(tipOf(q))(runGate(q.harness));
+    passed(q.base)(runGate(q.harness));
     // Another event, where github.sha is not the merge.
     const r = pull();
-    moveBase(r, "c.txt");
+    const other = emptyCommit(r, r.base);
     r.harness.context.github["github.event_name"] = "pull_request_target";
-    passed(tipOf(r))(runGate(r.harness));
+    r.harness.context.github[BASE_SHA] = other;
+    passed(other)(runGate(r.harness));
     // A commit on top of the head.
     const s = pull();
     checkout(s, emptyCommit(s, s.head, s.head));
-    passed(tipOf(s))(runGate(s.harness));
+    passed(s.base)(runGate(s.harness));
+  });
+
+  it("is never a fork's branch, when the checkout is the fork", () => {
+    const strict = 'budget:\n  protected_paths:\n    - "**"\n';
+    // origin is the author's repository: its main has looser rules, or the
+    // same rules and more commits.
+    for (const event of ["pull_request", "pull_request_target"]) {
+      const p = pull({}, { ".intent-guard/config.yaml": strict });
+      p.harness.context.github["github.event_name"] = event;
+      moveBase(p, ".intent-guard/config.yaml");
+      checkout(p, p.head);
+      expectStopped(runGate(p.harness), `is not the one at ${p.base}`);
+      const q = pull({}, { ".intent-guard/config.yaml": strict });
+      q.harness.context.github["github.event_name"] = event;
+      moveBase(q, "c.txt");
+      checkout(q, q.head);
+      passed(q.base)(runGate(q.harness));
+    }
+    // The base commit is not in a fork that is behind.
+    const r = pull();
+    r.harness.context.github[BASE_SHA] = "a".repeat(40);
+    checkout(r, r.head);
+    expectStopped(runGate(r.harness), "is not in the checkout. Set fetch-depth: 0");
+  });
+
+  it("stops the run when the event names no base commit", () => {
+    for (const id of ["", "main"]) {
+      const p = pull();
+      p.harness.context.github[BASE_SHA] = id;
+      expectStopped(runGate(p.harness), "no base commit");
+    }
   });
 
   it("stops the run when the checkout does not contain the pull request", () => {
