@@ -16,7 +16,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { refuseCommittedRepository } from "./committed-repository.js";
 import { gitSpawnEnv } from "./git-env.js";
-import { linkedProjectIssue } from "./project-path.js";
+import { judgedProjectNote, linkedProjectIssue } from "./project-path.js";
 
 /**
  * Configuration set on the command line of every git call. The command line
@@ -62,6 +62,8 @@ export interface ResolvedBase extends NamedCommit {
   head: string;
   /** Set when the base is HEAD itself, or another commit with HEAD's tree. */
   sameAsHead: "commit" | "tree" | null;
+  /** Set for a --base in a shallow repository: history, and with it a merge base, may be missing. */
+  shallow?: boolean;
 }
 
 /** Which flag a name came from; only the wording and the HEAD rule differ. */
@@ -473,15 +475,23 @@ function refuseMovedProject(projectRoot: string): void {
   // that one has to be in a real repository too. A linked worktree has no
   // superproject by where it sits, and may sit in a bare repository.
   const top = ask("--show-toplevel");
-  if (!existsSync(join(ask("--absolute-git-dir"), "commondir"))) {
+  const gitDir = ask("--absolute-git-dir");
+  if (!existsSync(join(gitDir, "commondir"))) {
     refuseCommittedRepository(dirname(top), gitSpawnEnv());
   }
-  if (ask("--show-superproject-working-tree") !== "") {
+  // Where git keeps a submodule's git directory says so too, also when the
+  // outer index no longer lists it. A .git in a parent directory does not: a
+  // clone or a worktree kept inside a checkout is ordinary.
+  const kept = /[\\/]\.git[\\/]modules[\\/]/.test(gitDir);
+  if (ask("--show-superproject-working-tree") !== "" || kept) {
     throw refuseProject(
       "it is a submodule, and the change being judged can point a submodule at any repository. " +
         "Run intent-guard in that repository's own pull requests.",
     );
   }
+  // stderr, so stdout and --json output stay as they are.
+  const note = judgedProjectNote(projectRoot, top);
+  if (note !== null) process.stderr.write(`${note}\n`);
 }
 
 /**
@@ -501,9 +511,28 @@ export function resolveTrustBase(projectRoot: string, ref: string | ResolvedBase
   return base;
 }
 
+/**
+ * Whether history is cut off here. A diff from the merge base then starts at
+ * the newest one still present, which can be older or newer than the real one.
+ */
+function isShallow(cwd: string, ref: string): boolean {
+  const out = runBaseGit(cwd, ["rev-parse", "--is-shallow-repository"]);
+  const answer = out.stdout.trim();
+  if (!out.ok || (answer !== "true" && answer !== "false")) {
+    throw cannot(
+      "--base",
+      ref,
+      `git could not say whether this repository is shallow (${out.reason}). Nothing was checked.`,
+    );
+  }
+  return answer === "true";
+}
+
 /** The --base of a run without --trust-base, resolved once. It may be HEAD. */
 export function resolveDiffBase(projectRoot: string, ref: string | ResolvedBase): ResolvedBase {
-  return typeof ref === "string" ? resolveBase(projectRoot, "--base", ref) : ref;
+  if (typeof ref !== "string") return ref;
+  const base = resolveBase(projectRoot, "--base", ref);
+  return { ...base, shallow: isShallow(projectRoot, ref) };
 }
 
 /**
@@ -521,22 +550,44 @@ export function resolveRunBases(
     names.trustBase === undefined ? undefined : resolveTrustBase(projectRoot, names.trustBase);
   if (names.base === undefined) return { trustBase };
   if (trustBase === undefined) return { base: resolveDiffBase(projectRoot, names.base) };
-  if (names.base === names.trustBase) return { base: trustBase, trustBase };
-  const base = resolveBase(projectRoot, "--base", names.base, trustBase.head);
-  refuseHead("--base", base);
+  let base = trustBase;
+  if (names.base !== names.trustBase) {
+    base = resolveBase(projectRoot, "--base", names.base, trustBase.head);
+    refuseHead("--base", base);
+  }
+  if (isShallow(projectRoot, names.base)) {
+    throw cannot(
+      "--base",
+      names.base,
+      "this repository is shallow, so the merge base may be missing and the list of changed " +
+        "paths incomplete. Fetch the whole history (actions/checkout with fetch-depth: 0). " +
+        "Nothing was checked.",
+    );
+  }
   return { base, trustBase };
 }
 
 /**
- * The line a run prints on stderr when --base alone is HEAD or has HEAD's
- * tree, or null. Allowed, because a session that has committed nothing is
- * judged that way, but never silent.
+ * What a run says on stderr when --base alone is HEAD or has HEAD's tree, or
+ * when the repository is shallow: one line for each, or null. Allowed, because
+ * a session that has committed nothing is judged that way, but never silent.
  */
 export function diffBaseNote(base: ResolvedBase): string | null {
-  if (base.sameAsHead === null) return null;
-  return base.sameAsHead === "commit"
-    ? `intent-guard: --base "${shown(base.name)}" is the same commit as HEAD, so no committed change is listed.`
-    : `intent-guard: --base "${shown(base.name)}" is another commit with the same tree as HEAD.`;
+  const lines: string[] = [];
+  if (base.sameAsHead === "commit") {
+    lines.push(
+      `intent-guard: --base "${shown(base.name)}" is the same commit as HEAD, so no committed change is listed.`,
+    );
+  } else if (base.sameAsHead === "tree") {
+    lines.push(`intent-guard: --base "${shown(base.name)}" is another commit with the same tree as HEAD.`);
+  }
+  if (base.shallow === true) {
+    lines.push(
+      "intent-guard: this repository is shallow, so the list of paths changed since " +
+        `"${shown(base.name)}" may be incomplete. Fetch the whole history to be sure of it.`,
+    );
+  }
+  return lines.length === 0 ? null : lines.join("\n");
 }
 
 /**
