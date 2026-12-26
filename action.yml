@@ -50,7 +50,9 @@ inputs:
       every path including `.`.)
 
       With a trust base (every pull_request run), a project directory reached
-      through a symlink in the checkout, or one that is a submodule, is refused.
+      through a symlink in the checkout, or one that is a submodule or another
+      repository inside the checkout, is refused. The checkout itself may be
+      below the workspace root (`actions/checkout` with a `path`).
 
       Passed to intent-guard as an ABSOLUTE path, built from GITHUB_WORKSPACE,
       because the step that runs the gate runs from the runner temp rather than
@@ -67,9 +69,9 @@ inputs:
       than one ref are refused, exit 2.
 
       Left at the default, this is decided by the event: on a `pull_request`
-      event the action passes the base commit as a full commit id: the commit
-      GitHub merged the pull request onto when that merge is checked out,
-      otherwise the base commit the event names. On any other event
+      event the action passes a full commit id: the commit GitHub merged the
+      pull request onto when that merge is checked out, otherwise the tip of
+      the base branch in the checkout. On any other event
       there is nothing to decide it, so `base` or `paths` has to be set and the
       action refuses the run otherwise. That refusal is deliberate: the gate
       PASSES on an empty path set (there is nothing to judge), so a push run
@@ -100,9 +102,9 @@ inputs:
       head-side change to any of them is reported as a proposal and ignored.
 
       Left at the default, this is decided by the event: on a `pull_request`
-      event the action passes the same base commit as for `base`. When the
+      event the action passes the same commit as for `base`. When the
       contract, `config.yaml` or the contracts archive on the base branch has
-      changed since that commit, the run is exit 2 until the pull request is
+      changed since GitHub's merge, the run is exit 2 until the pull request is
       updated from the base branch. On any other event it passes nothing. Set it to a
       full ref name or a full commit id to point pull-request mode at a
       different base; the names refused for `base` are refused here too.
@@ -666,7 +668,6 @@ runs:
         IG_EVENT_NAME: ${{ github.event_name }}
         IG_EVENT_SHA: ${{ github.sha }}
         IG_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        IG_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
         # NOT `set -euo pipefail`. GitHub invokes a composite bash step as
         # `bash --noprofile --norc -eo pipefail {0}`, so errexit is ALREADY ON
@@ -714,14 +715,10 @@ runs:
           done
         fi
 
-        # On a pull request both flags default to the base commit, by id and
-        # never by name: a name is looked up in the checkout, and an id is the
-        # same commit wherever it is read. GITHUB_BASE_REF is set by GitHub on,
-        # and only on, a pull_request event, which is exactly the run where the
-        # tree being judged was written by someone who is not yet trusted, so
-        # the event decides the default and no workflow has to remember to.
+        # What the event says about the pull request has to be in the checkout
+        # before anything is looked up in it.
         BASE_COMMIT=""
-        if [[ -n "${GITHUB_BASE_REF:-}" ]] && [[ -z "${IG_BASE}" || -z "${IG_TRUST_BASE}" ]]; then
+        if [[ -n "${GITHUB_BASE_REF:-}" || -n "${IG_PR_HEAD_SHA}" ]]; then
           could_not_run() {
             printf '::error::intent-guard could not run (exit 2): %s Nothing was checked.\n' "$1"
             echo "exit_code=2" >> "${GITHUB_OUTPUT}"
@@ -749,47 +746,91 @@ runs:
             if [[ "${LOOK}" == "/" ]]; then break; fi
             LOOK="$(dirname "${LOOK}")"
           done
-          if [[ ! "${IG_PR_BASE_SHA}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
-            could_not_run 'the event names a base branch and no base commit. Pass the base in the base and trust-base inputs.'
+          if [[ ! "${IG_PR_HEAD_SHA}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+            could_not_run 'the event names a pull request and no head commit.'
           fi
-          BASE_COMMIT="${IG_PR_BASE_SHA}"
-          BASE_FROM='the base commit in the pull request event'
+
+          # A checkout of the base branch, the default on pull_request_target,
+          # holds no change to judge, so a pass there would say nothing. The
+          # parents are read from the commit itself: in a shallow checkout
+          # git's own walk stops before them. Each is a line of its own before
+          # the first empty line; what follows that is the message.
+          if ! HEAD_ID="$(base_git rev-parse --verify --quiet 'HEAD^{commit}')"; then
+            could_not_run 'git could not read the checked-out commit.'
+          fi
+          if ! HEAD_TEXT="$(base_git cat-file commit "${HEAD_ID}")"; then
+            could_not_run 'git could not read the checked-out commit.'
+          fi
+          PARENTS=()
+          PULL_SEEN=0
+          if [[ "${HEAD_ID}" == "${IG_PR_HEAD_SHA}" ]]; then PULL_SEEN=1; fi
+          while IFS= read -r HEAD_TEXT_LINE; do
+            if [[ -z "${HEAD_TEXT_LINE}" ]]; then break; fi
+            if [[ "${HEAD_TEXT_LINE}" != "parent "* ]]; then continue; fi
+            PARENTS+=("${HEAD_TEXT_LINE#parent }")
+            if [[ "${HEAD_TEXT_LINE}" == "parent ${IG_PR_HEAD_SHA}" ]]; then PULL_SEEN=1; fi
+          done <<< "${HEAD_TEXT}"
+          if (( PULL_SEEN == 0 )) && base_git cat-file -e "${IG_PR_HEAD_SHA}^{commit}" 2>/dev/null; then
+            ANCESTOR=0
+            base_git merge-base --is-ancestor "${IG_PR_HEAD_SHA}" "${HEAD_ID}" || ANCESTOR=$?
+            if (( ANCESTOR == 0 )); then
+              PULL_SEEN=1
+            elif (( ANCESTOR != 1 )); then
+              could_not_run 'git could not compare the checked-out commit with the pull request.'
+            fi
+          fi
+          if (( PULL_SEEN == 0 )); then
+            could_not_run "the checkout does not contain this pull request: its head commit ${IG_PR_HEAD_SHA} is not the checked-out commit ${HEAD_ID} and not in its history. Run on the pull_request event with the default ref of actions/checkout and fetch-depth: 0."
+          fi
+        fi
+
+        # On a pull request both flags default to a commit of the base branch,
+        # by id and never by name: a name is looked up in the checkout, and an
+        # id is the same commit wherever it is read. GITHUB_BASE_REF is set by
+        # GitHub on, and only on, a pull_request event, which is exactly the run
+        # where the tree being judged was written by someone who is not yet
+        # trusted, so the event decides the default and no workflow has to
+        # remember to.
+        if [[ -n "${GITHUB_BASE_REF:-}" ]] && [[ -z "${IG_BASE}" || -z "${IG_TRUST_BASE}" ]]; then
           # The commit GitHub merged this pull request onto, when its merge is
           # what is checked out. Only then: a head commit can be a merge too,
           # and its parents are the author's choice.
-          if [[ "${IG_EVENT_NAME}" == "pull_request" ]]; then
-            if ! HEAD_LINE="$(base_git rev-list --parents --max-count=1 HEAD --)"; then
-              could_not_run 'git could not read the checked-out commit.'
-            fi
-            read -r -a HEAD_IDS <<< "${HEAD_LINE}"
-            if (( ${#HEAD_IDS[@]} == 3 )) && [[ "${HEAD_IDS[0]}" == "${IG_EVENT_SHA}" && "${HEAD_IDS[2]}" == "${IG_PR_HEAD_SHA}" ]]; then
-              BASE_COMMIT="${HEAD_IDS[1]}"
-              BASE_FROM='the commit GitHub merged this pull request onto'
+          if [[ "${IG_EVENT_NAME}" == "pull_request" && "${HEAD_ID}" == "${IG_EVENT_SHA}" ]] &&
+            (( ${#PARENTS[@]} == 2 )) && [[ "${PARENTS[1]}" == "${IG_PR_HEAD_SHA}" ]]; then
+            BASE_COMMIT="${PARENTS[0]}"
+            BASE_FROM='the commit GitHub merged this pull request onto'
+            if ! base_git cat-file -e "${BASE_COMMIT}^{commit}" 2>/dev/null; then
+              could_not_run "the base commit ${BASE_COMMIT} is not in the checkout. Set fetch-depth: 0 on actions/checkout."
             fi
           fi
-          if ! base_git cat-file -e "${BASE_COMMIT}^{commit}" 2>/dev/null; then
-            could_not_run "the base commit ${BASE_COMMIT} is not in the checkout. Set fetch-depth: 0 on actions/checkout."
-          fi
-          # The base branch may have moved on since. When its rules did too, a
-          # run by the older ones is not the answer the branch now wants. A ref
-          # can only stop the run here, never choose what it reads. An explicit
-          # trust-base input names the rules itself, so there is nothing to
-          # compare.
-          if [[ -z "${IG_TRUST_BASE}" ]]; then
+          # For any other checkout, the base branch as the checkout has it. It
+          # is also what the commit above is compared with, unless an explicit
+          # trust-base input names the rules itself.
+          if [[ -z "${BASE_COMMIT}" || -z "${IG_TRUST_BASE}" ]]; then
             BASE_REF_NAME="refs/remotes/origin/${GITHUB_BASE_REF}"
             if ! BASE_REFS="$(base_git for-each-ref --format='%(objectname) %(refname)' "${BASE_REF_NAME}")"; then
               could_not_run 'git could not list the refs of the checkout.'
             fi
-            TIP_SEEN=0
+            BASE_TIP=""
             while read -r -a TIP; do
-              if [[ "${TIP[1]:-}" != "${BASE_REF_NAME}" ]]; then continue; fi
-              TIP_SEEN=1
-              if [[ "${TIP[0]}" == "${BASE_COMMIT}" ]]; then continue; fi
+              if [[ "${TIP[1]:-}" == "${BASE_REF_NAME}" ]]; then BASE_TIP="${TIP[0]}"; fi
+            done <<< "${BASE_REFS}"
+            if [[ -z "${BASE_TIP}" ]]; then
+              could_not_run "the base branch ${GITHUB_BASE_REF} is not in the checkout. Set fetch-depth: 0 on actions/checkout."
+            fi
+            if [[ -z "${BASE_COMMIT}" ]]; then
+              BASE_COMMIT="${BASE_TIP}"
+              BASE_FROM='the base branch in the checkout'
+            elif [[ "${BASE_TIP}" != "${BASE_COMMIT}" ]]; then
+              # The base branch has moved on since the merge. When its rules did
+              # too, a run by the older ones is not the answer the branch now
+              # wants.
+              #
               # Every control file the CLI reads from the trust base, relative
               # to the project. "are the ones the Action compares with the base
               # branch" in packages/skill/tests/pull-request-change.test.ts
               # fails when the CLI reads one that is not here.
-              if ! RULES="$(base_git diff-tree -r --no-renames --ignore-submodules=none --name-only "${BASE_COMMIT}" "${TIP[0]}" -- \
+              if ! RULES="$(base_git diff-tree -r --no-renames --ignore-submodules=none --name-only "${BASE_COMMIT}" "${BASE_TIP}" -- \
                 ':(literal).intent-guard/intent-contract.yaml' \
                 ':(literal).conductor/intent-contract.yaml' \
                 ':(literal).intent-guard/config.yaml' \
@@ -801,9 +842,6 @@ runs:
               if [[ -n "${RULES}" ]]; then
                 could_not_run "the contract, config.yaml or the contracts archive on ${GITHUB_BASE_REF} has changed since this pull request was last merged with it. Update this branch from ${GITHUB_BASE_REF} and push."
               fi
-            done <<< "${BASE_REFS}"
-            if (( TIP_SEEN == 0 )); then
-              could_not_run "the base branch ${GITHUB_BASE_REF} is not in the checkout, so whether its rules have changed is not known. Set fetch-depth: 0 on actions/checkout."
             fi
           fi
           printf 'intent-guard: base branch %s, read at commit %s (%s)\n' "${GITHUB_BASE_REF}" "${BASE_COMMIT}" "${BASE_FROM}"
