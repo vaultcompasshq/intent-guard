@@ -207,6 +207,11 @@ larger than 1 MB", "passes quietly outside a git repository, as before" and
 "exits 2 on any other git failure"); the first uses a real 1.3 MB list, not an
 injected size.
 
+`--staged` compares the index with the commit HEAD is at, by id, and with the empty
+tree before the first commit (`packages/core/src/base-ref.ts#stagedBase`), so a tag
+named HEAD is never read. Pinned by "lists every staged path, whatever a tag named
+HEAD holds" in `packages/skill/tests/pull-request-change.test.ts`.
+
 `--staged` and `--base` list a moved submodule pointer whatever `ignore`
 setting the repository carries for it: both diffs pass
 `--ignore-submodules=none` (`packages/skill/src/changed-paths.ts#stagedPaths` and
@@ -399,8 +404,12 @@ the ref is looked up) exit 2 is the answer when:
 - git cannot answer one of these questions.
 
 The Action walks its `project` input before the tool starts, when the run has a
-trust base (`action.yml#runs.steps.run`), and refuses a symlink on it and any
-directory below the workspace root with a `.git` entry. Without `--trust-base`
+trust base (`action.yml#runs.steps.run`). It refuses a symlink on it, and a
+directory with a `.git` entry when a directory above it, up to the workspace root,
+has one too: a submodule, or any other repository inside the checkout. The first
+`.git` on the way down is the checkout itself, which is below the workspace root
+when `actions/checkout` is given a `path` ("is found in a checkout below the
+workspace root" in `examples/validate-action.test.ts`). Without `--trust-base`
 nothing changes.
 
 NOT claimed: that a linked working directory is always seen. When a CI runner
@@ -836,20 +845,27 @@ protected_paths carries a wildcard glob ending in '/'" in
 when a frozen contract carries a wildcard glob ending in '/', and says it
 protects nothing" in `packages/core/tests/gate-budget.test.ts`.
 
-## On a pull request the Action passes the base commit, by id
+## On a pull request the Action passes a commit of the base branch, by id
 
 When the `base` or the `trust-base` input is empty on a pull request, the run step
 (`action.yml#runs.steps.run`) fills it with a full commit id. On `pull_request`
 with GitHub's own merge checked out (HEAD is `github.sha`, two parents, the second
-the pull request's head) it is the first parent; otherwise it is the event's base
-commit. A ref in the checkout never chooses it:
-`refs/remotes/origin/<base branch>` is only compared with it. It has to be in the
-checkout, and a contract, `config.yaml` or contracts archive that differs there,
-under `.intent-guard/` or `.conductor/` of the project, is exit 2. The step runs
+the pull request's head) it is the first parent. A contract, `config.yaml` or
+contracts archive that differs between that commit and
+`refs/remotes/origin/<base branch>`, under `.intent-guard/` or `.conductor/` of
+the project, is then exit 2. For any other checkout it is the commit
+`refs/remotes/origin/<base branch>` is at, found under exactly that name, so the
+rules are the current ones and nothing is compared. A base branch that is not in
+the checkout is exit 2 in both cases.
+
+Before that, and with explicit inputs too, the event's pull request head has to be
+in the checkout: the commit checked out, a parent recorded in that commit (read
+from the commit object, so a shallow checkout has it), or an ancestor of it.
+Anything else is exit 2, since there is no change there to judge. The step runs
 git only after the `project` input has passed the check for links and nested
 repositories, and refuses a directory laid out as a repository without a `.git`,
 as the CLI does. An explicit input is passed as it is, and the comparison is
-skipped when `trust-base` is one. Other events are unchanged.
+skipped when `trust-base` is one. Events that carry no pull request are unchanged.
 
 Pinned by `examples/validate-action.test.ts` (describe block "action.yml: the base
 commit of a pull request"). The list of files compared is held to what the
