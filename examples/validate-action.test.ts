@@ -963,23 +963,28 @@ describe("action.yml runs the installed binary and nothing else", () => {
       expect(run.stdout).toMatch(/::error::.*`project`.*symlink/);
       expect(run.argv).toEqual([]);
     }
+    const plain = makeHarness({ project: "app" });
+    mkdirSync(join(plain.workspace, "app"));
+    runInstall(plain);
+    expect(runGate(plain).argv).toContain("--trust-base");
+  });
+
+  it("refuses a project inside another repository when the event has no pull request to look for", () => {
+    const event = { GITHUB_EVENT_NAME: "merge_group", GITHUB_BASE_REF: "" };
     for (const entry of ["file", "directory", "link"]) {
-      const harness = makeHarness({ project: "packages/app/sub" });
+      const harness = makeHarness({ project: "packages/app/sub", "trust-base": "refs/remotes/origin/main" });
+      mkdirSync(join(harness.workspace, ".git"));
       const app = join(harness.workspace, "packages", "app");
       mkdirSync(join(app, "sub"), { recursive: true });
       if (entry === "file") writeFileSync(join(app, ".git"), "gitdir: ../../.git/modules/app\n", "utf8");
       else if (entry === "directory") mkdirSync(join(app, ".git"));
       else symlinkSync("nowhere", join(app, ".git"));
       runInstall(harness);
-      const run = runGate(harness);
+      const run = runGate(harness, event);
       expect(run.status).not.toBe(0);
       expect(run.stdout).toMatch(/::error::.*`project`.*submodule or another repository/);
       expect(run.argv).toEqual([]);
     }
-    const plain = makeHarness({ project: "app" });
-    mkdirSync(join(plain.workspace, "app"));
-    runInstall(plain);
-    expect(runGate(plain).argv).toContain("--trust-base");
   });
 
   it("publishes no result file when the gate died before writing one", () => {
@@ -1199,13 +1204,104 @@ describe("action.yml: the base commit of a pull request", () => {
       const p = below(project);
       passed(p.base, project)(runGate(p.harness));
     }
-    // A repository inside that checkout is still refused.
+    // A repository inside that checkout is not the pull request.
     const p = below("src/app");
-    mkdirSync(join(p.harness.workspace, "src", "app", ".git"));
-    const run = runGate(p.harness);
+    git(join(p.harness.workspace, "src", "app"), "init", "-q");
+    commitFile({ ...p.harness, workspace: join(p.harness.workspace, "src", "app") }, "a.txt", "x\n");
+    expectStopped(runGate(p.harness), "the checkout does not contain this pull request");
+  });
+
+  const useRealGate = (harness: Harness): void => {
+    const gate = join(ROOT, "packages/cli/dist/intent-guard.js");
+    writeFileSync(harness.gateBin, `#!/bin/sh\nexec "${process.execPath}" "${gate}" "$@"\n`, { mode: 0o755 });
+  };
+
+  it("is found in a second checkout, beside the base branch at the workspace root", () => {
+    const contract = `contract_id: ic-20261226-dddddd
+version: 1.0.0
+original_ask: Update the docs.
+in_scope:
+  - Update the docs
+out_of_scope: []
+constraints: []
+acceptance_criteria:
+  - id: ac-1
+    description: The docs are updated
+    testable: true
+frozen_at: "2026-12-26T00:00:00.000Z"
+frozen_by: user
+approval:
+  approved_by: alice
+  approved_at: "2026-12-26T00:00:00.000Z"
+  method: explicit-flag
+pivot_log: []
+budget:
+  protected_paths:
+    - "secrets/**"
+`;
+    for (const [file, code] of [["docs/a.md", 0], ["secrets/k", 1]] as const) {
+      const harness = makeHarness({ project: "pr" });
+      git(harness.workspace, "init", "-q", "-b", "main");
+      commitFile(harness, "a.txt", "base\n");
+      const inner = { ...harness, workspace: join(harness.workspace, "pr") };
+      mkdirSync(inner.workspace);
+      const p = checkoutPullRequest(inner, { ".intent-guard/intent-contract.yaml": contract });
+      checkout({ harness: inner }, p.head);
+      harness.context.github["github.event_name"] = "pull_request_target";
+      harness.context.github[HEAD_SHA] = commitFile(inner, file, "x\n");
+      useRealGate(harness);
+      const run = runGate(harness);
+      expect(run.stdout).toContain(`read at commit ${p.base}`);
+      expect({ file, outputs: run.outputs }).toEqual({
+        file,
+        outputs: expect.stringContaining(`exit_code=${code}\n`),
+      });
+    }
+    // A link to that checkout is refused, whoever made it.
+    const harness = makeHarness({ project: "link" });
+    const inner = { ...harness, workspace: join(harness.workspace, "pr") };
+    mkdirSync(inner.workspace);
+    checkoutPullRequest(inner);
+    symlinkSync("pr", join(harness.workspace, "link"));
+    const run = runGate(harness);
     expect(run.status).not.toBe(0);
-    expect(run.stdout).toMatch(/::error::.*`project`.*submodule or another repository/);
+    expect(run.stdout).toMatch(/::error::.*`project`.*symlink/);
     expect(run.argv).toEqual([]);
+  });
+
+  it("is not looked for in a submodule of a fork", () => {
+    const p = pull({ project: "app" });
+    const ws = p.harness.workspace;
+    const fork = join(tempDir(), "fork");
+    git(tmpdir(), "clone", "-q", ws, fork);
+    git(fork, "checkout", "-q", "-B", "main", p.base);
+    checkout(p, p.head);
+    git(ws, "-c", "protocol.file.allow=always", "submodule", "add", "-q", "-b", "main", fork, "app");
+    git(ws, "commit", "-q", "-m", "submodule");
+    const head = git(ws, "rev-parse", "HEAD");
+    p.harness.context.github[HEAD_SHA] = head;
+    expectStopped(runGate(p.harness), "the checkout does not contain this pull request");
+    // A workflow that moves submodules to their branch can bring in one that
+    // was built on the head. The gate itself refuses it.
+    git(join(ws, "app"), "fetch", "-q", ws, head);
+    git(join(ws, "app"), "checkout", "-q", "--detach", head);
+    git(join(ws, "app"), "update-ref", TIP, p.base);
+    useRealGate(p.harness);
+    const run = runGate(p.harness);
+    expect(run.stderr).toContain("is a submodule");
+    expect(run.outputs).toContain("exit_code=2\n");
+  });
+
+  it("is not needed on an event with a pull request and no base ref, but the pull request is", () => {
+    const event = { GITHUB_EVENT_NAME: "pull_request_review", GITHUB_BASE_REF: "" };
+    const inputs = { base: "refs/remotes/origin/main" };
+    const p = pull(inputs);
+    p.harness.context.github["github.event_name"] = "pull_request_review";
+    expect(runGate(p.harness, event).argv.slice(3)).toEqual(["--base", "refs/remotes/origin/main"]);
+    const q = pull(inputs);
+    q.harness.context.github["github.event_name"] = "pull_request_review";
+    checkout(q, q.base);
+    expectStopped(runGate(q.harness, event), "the checkout does not contain this pull request");
   });
 
   it("stays when the base branch moved on and the rules there are the same", () => {
@@ -1284,8 +1380,7 @@ describe("action.yml: the base commit of a pull request", () => {
 
   it("is one the real gate judges the change against", () => {
     const p = pull({ "require-frozen": "false" }, { ".intent-guard/config.yaml": "{}\n" });
-    const gate = join(ROOT, "packages/cli/dist/intent-guard.js");
-    writeFileSync(p.harness.gateBin, `#!/bin/sh\nexec "${process.execPath}" "${gate}" "$@"\n`, { mode: 0o755 });
+    useRealGate(p.harness);
     const run = runGate(p.harness);
     expect(run.stdout + run.stderr).toContain(`control inputs from: ${p.base}`);
     expect(run.outputs).toContain("exit_code=0\n");

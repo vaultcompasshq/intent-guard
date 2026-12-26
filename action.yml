@@ -50,9 +50,11 @@ inputs:
       every path including `.`.)
 
       With a trust base (every pull_request run), a project directory reached
-      through a symlink in the checkout, or one that is a submodule or another
-      repository inside the checkout, is refused. The checkout itself may be
-      below the workspace root (`actions/checkout` with a `path`).
+      through a symlink in the checkout, or one that is a submodule, is
+      refused. The checkout itself may be below the workspace root
+      (`actions/checkout` with a `path`), also beside another checkout: on a
+      pull request, the repository the project is in has to contain the pull
+      request's head commit.
 
       Passed to intent-guard as an ABSOLUTE path, built from GITHUB_WORKSPACE,
       because the step that runs the gate runs from the runner temp rather than
@@ -701,6 +703,9 @@ runs:
           # first one is the checkout: the workspace root, or below it when
           # actions/checkout was given a `path`. One inside that is a submodule
           # or a clone, and which repository it is can be the author's choice.
+          # Refused only when the event has no pull request head: with one, the
+          # check below that the project's repository contains it decides, so a
+          # second checkout holding the pull request can be the project.
           in_repository=0
           if [[ -e "${ROOT}/.git" || -L "${ROOT}/.git" ]]; then in_repository=1; fi
           IFS='/' read -r -a project_segments <<< "${IG_PROJECT}"
@@ -717,9 +722,9 @@ runs:
             if [[ ! -e "${project_prefix}/.git" && ! -L "${project_prefix}/.git" ]]; then
               continue
             fi
-            if (( in_repository == 1 )); then
+            if (( in_repository == 1 )) && [[ -z "${IG_PR_HEAD_SHA}" ]]; then
               printf '::error::intent-guard: `project` is inside a submodule or another repository in the checkout: %q\n' "${IG_PROJECT}"
-              printf '::error::The pull request can choose which repository that is. Run intent-guard in that repository itself.\n'
+              printf '::error::The change being judged can choose which repository that is. Run intent-guard in that repository itself.\n'
               exit 1
             fi
             in_repository=1
@@ -791,7 +796,7 @@ runs:
             fi
           fi
           if (( PULL_SEEN == 0 )); then
-            could_not_run "the checkout does not contain this pull request: its head commit ${IG_PR_HEAD_SHA} is not the checked-out commit ${HEAD_ID} and not in its history. Run on the pull_request event with the default ref of actions/checkout and fetch-depth: 0."
+            could_not_run "the checkout does not contain this pull request: its head commit ${IG_PR_HEAD_SHA} is not the commit checked out in the \`project\` directory (${HEAD_ID}) and not in its history. Run on the pull_request event with the default ref of actions/checkout and fetch-depth: 0, and point \`project\` at that checkout. A submodule is not the pull request."
           fi
         fi
 
