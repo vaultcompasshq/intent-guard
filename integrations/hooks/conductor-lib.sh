@@ -133,6 +133,24 @@ intent_guard_empty_tree() {
   git -C "$1" hash-object -t tree /dev/null
 }
 
+# The commit HEAD is at, or a failure when there is none. Not a plain lookup of
+# "HEAD": before the first commit that falls through to a tag of that name. The
+# same steps as headCommit in packages/core/src/base-ref.ts.
+intent_guard_head_commit() {
+  local root="$1"
+  local ref id
+  local status=0
+  ref="$(git -C "$root" symbolic-ref -q HEAD)" || status=$?
+  if [[ "$status" -eq 0 ]]; then
+    id="$(git -C "$root" show-ref --verify --hash "$ref" 2>/dev/null)" || return 1
+  elif [[ "$status" -eq 1 ]]; then
+    id=HEAD
+  else
+    return 1
+  fi
+  git -C "$root" rev-parse --verify --quiet "$id^{commit}"
+}
+
 intent_guard_baseline_file() {
   local root="$1"
   local path
@@ -172,7 +190,9 @@ intent_guard_baseline_valid() {
     return 0
   fi
   [[ "$(git -C "$root" cat-file -t "$ref" 2>/dev/null)" == "commit" ]] || return 1
-  git -C "$root" merge-base --is-ancestor "$ref" HEAD 2>/dev/null
+  local head
+  head="$(intent_guard_head_commit "$root")" || return 1
+  git -C "$root" merge-base --is-ancestor "$ref" "$head" 2>/dev/null
 }
 
 # Called by SessionStart with the hook's `source` field (may be empty).
@@ -216,7 +236,7 @@ intent_guard_record_session_start() {
       ;;
   esac
 
-  if head="$(git -C "$root" rev-parse --verify --quiet 'HEAD^{commit}')"; then
+  if head="$(intent_guard_head_commit "$root")"; then
     :
   else
     head="$(intent_guard_empty_tree "$root")" || return 1
@@ -234,7 +254,7 @@ intent_guard_fallback_ref() {
   local ref
   if ref="$(git -C "$root" rev-parse --verify --quiet '@{upstream}^{commit}' 2>/dev/null)"; then
     printf '%s' "$ref"
-  elif ref="$(git -C "$root" rev-parse --verify --quiet 'HEAD^{commit}')"; then
+  elif ref="$(intent_guard_head_commit "$root")"; then
     printf '%s' "$ref"
   else
     intent_guard_empty_tree "$root"
@@ -266,7 +286,7 @@ intent_guard_baseline_ref() {
 
   # No record (SessionStart was not wired, or did not run). A repository with no
   # commit yet has an obvious baseline: the empty tree.
-  if ! git -C "$root" rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null; then
+  if ! intent_guard_head_commit "$root" >/dev/null; then
     intent_guard_empty_tree "$root"
     return 0
   fi
@@ -281,7 +301,7 @@ intent_guard_baseline_ref() {
 
   if [[ "${INTENT_GUARD_NO_BASELINE_OK:-}" == "1" ]]; then
     echo "Intent Guard: no session-start record and no upstream; INTENT_GUARD_NO_BASELINE_OK=1 is set, so only uncommitted and untracked changes are judged. Work committed during this session cannot be seen." >&2
-    git -C "$root" rev-parse --verify --quiet 'HEAD^{commit}'
+    intent_guard_head_commit "$root"
     return 0
   fi
 
@@ -454,7 +474,7 @@ intent_guard_gate_args() {
   local root="$1"
   local args_out="$2"
   local issues_out="$3"
-  local base empty candidates covered sorted_candidates sorted_covered passable
+  local base empty head merge_bases merge_base candidates covered sorted_candidates sorted_covered passable
   local result=0
   # 1 when every changed path, committed and staged ones included, goes
   # through --paths (the empty-tree baseline). Read by the Stop check, because
@@ -471,6 +491,16 @@ intent_guard_gate_args() {
     fi
   fi
   empty="$(intent_guard_empty_tree "$root")" || return 1
+  merge_bases=""
+  if [[ "$base" != "$empty" ]]; then
+    # Every merge base, as the gate's own --base does. git's three-dot diff
+    # picks one when there are several.
+    if ! head="$(intent_guard_head_commit "$root")" ||
+      ! merge_bases="$(git -C "$root" merge-base --all "$base" "$head")"; then
+      echo "Intent Guard: git found no merge base between $base and HEAD; refusing to treat the change as empty." >&2
+      return 1
+    fi
+  fi
 
   candidates="$(mktemp)" || {
     echo "Intent Guard: cannot create a temp file to list changed paths." >&2
@@ -509,9 +539,14 @@ intent_guard_gate_args() {
     printf '%s\0' --base "$base" --staged >>"$args_out"
     # What --base and --staged will already carry, so it is not counted twice
     # against max_files. The same two listings the gate makes.
+    for merge_base in $merge_bases; do
+      if ! intent_guard_collect "$covered" "$root" diff --no-renames --ignore-submodules=none --name-only -z "$merge_base" "$head" --; then
+        rm -f "$candidates" "$covered"
+        return 1
+      fi
+    done
     if ! {
-      intent_guard_collect "$covered" "$root" diff --no-renames --ignore-submodules=none --name-only -z "$base...HEAD" -- &&
-        intent_guard_collect "$covered" "$root" diff --cached --no-renames --ignore-submodules=none --name-only -z -- &&
+      intent_guard_collect "$covered" "$root" diff --cached --no-renames --ignore-submodules=none --name-only -z -- &&
         intent_guard_collect "$candidates" "$root" diff --no-renames --ignore-submodules=untracked --name-only -z -- &&
         intent_guard_collect "$candidates" "$root" ls-files --others --exclude-standard -z
     }; then
