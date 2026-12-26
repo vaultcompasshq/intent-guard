@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import {
   buildConductorReport,
+  diffBaseNote,
   renderConductorReportMarkdown,
+  resolveRunBases,
 } from "@vaultcompass/intent-guard-core";
 import { collectChangedPaths } from "./changed-paths.js";
 import {
@@ -71,8 +73,8 @@ function parseArgs(argv: string[]) {
   const signals: string[] = [];
   let userMessage = "";
   let staged = false;
-  let base = "";
-  let trustBase = "";
+  let base: string | undefined;
+  let trustBase: string | undefined;
   let requireFrozen = true;
   let json = false;
   let previousContract = "";
@@ -94,14 +96,16 @@ function parseArgs(argv: string[]) {
       staged = true;
     } else if (arg === "--base") {
       const next = argv[i + 1];
-      if (!next || next.startsWith("--")) badUsage();
+      // An empty value is a name, and the resolver refuses it with exit 2.
+      if (next === undefined || next.startsWith("--")) badUsage();
       base = next;
       i++;
     } else if (arg === "--trust-base") {
       // Same shape as --base: a missing value must not quietly mean "not in
       // pull-request mode", which is the permissive reading of a typo.
       const next = argv[i + 1];
-      if (!next || next.startsWith("--")) badUsage();
+      // An empty value is a name, and the resolver refuses it with exit 2.
+      if (next === undefined || next.startsWith("--")) badUsage();
       trustBase = next;
       i++;
     } else if (arg === "--no-require-frozen") {
@@ -151,19 +155,27 @@ const args = parseArgs(process.argv.slice(2));
 if (args.help) printUsage(USAGE);
 if (args.version) printVersion();
 
+// First, before anything else is read. From here on only commit ids reach git.
+const bases = resolveRunBases(args.projectRoot, { base: args.base, trustBase: args.trustBase });
+if (bases.base !== undefined && bases.trustBase === undefined) {
+  // stderr, so --json output stays one JSON document.
+  const note = diffBaseNote(bases.base);
+  if (note !== null) console.error(note);
+}
+
 const changedPaths = collectChangedPaths({
   projectRoot: args.projectRoot,
   paths: args.paths,
   staged: args.staged,
-  base: args.base,
+  base: bases.base,
 });
 
 const report = buildConductorReport(args.projectRoot, {
   requireFrozen: args.requireFrozen,
   previousContract: args.previousContract || undefined,
   withSecrets: args.withSecrets,
-  ...(args.trustBase ? { trustBase: args.trustBase } : {}),
-  ...(args.base ? { base: args.base } : {}),
+  ...(bases.trustBase ? { trustBase: bases.trustBase } : {}),
+  ...(bases.base ? { base: bases.base.name } : {}),
   signals: {
     changedPaths,
     signals: args.signals,

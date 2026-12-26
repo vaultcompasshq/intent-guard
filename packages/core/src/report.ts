@@ -16,6 +16,7 @@ import {
 import { checkGate, type GateResult } from "./gate.js";
 import { readArchivedContract } from "./history.js";
 import { loadTrustedControls, readArchivedContractAtRef } from "./trust-base.js";
+import { resolveTrustBase, type ResolvedBase } from "./base-ref.js";
 import {
   intersectingTokens,
   tokenize,
@@ -83,7 +84,7 @@ export interface BuildReportOptions {
    * run deliberately ignored, and a reviewer reading "approved by" would be
    * reading the pull request's own claim about itself.
    */
-  trustBase?: string;
+  trustBase?: string | ResolvedBase;
   /** The --base ref, passed to the gate only to name a missing --trust-base. */
   base?: string;
 }
@@ -165,14 +166,18 @@ export function buildConductorReport(
   options: BuildReportOptions = {},
 ): ConductorReport {
   const signals = options.signals ?? {};
+  // Once for the whole report: the gate, the summary and the archive read
+  // below all take the commit this found.
+  const trustBase =
+    options.trustBase === undefined
+      ? undefined
+      : resolveTrustBase(projectRoot, options.trustBase);
   const gate = checkGate(projectRoot, {
     requireFrozen: options.requireFrozen,
     signals,
-    ...(options.trustBase === undefined ? {} : { trustBase: options.trustBase }),
+    ...(trustBase === undefined ? {} : { trustBase }),
     ...(options.base ? { base: options.base } : {}),
   });
-
-  const trustBase = options.trustBase;
 
   let contract: IntentContract | null = null;
   try {
@@ -180,7 +185,7 @@ export function buildConductorReport(
     // the head here while the gate read the base would put an "approved by"
     // line in the report for an approval the run never honoured.
     contract =
-      trustBase === undefined || trustBase === ""
+      trustBase === undefined
         ? readContract(projectRoot)
         : loadTrustedControls(projectRoot, trustBase).contract;
   } catch {
@@ -191,7 +196,7 @@ export function buildConductorReport(
     options.previousContract && contract
       ? (() => {
           const previous =
-            trustBase === undefined || trustBase === ""
+            trustBase === undefined
               ? readArchivedContract(projectRoot, options.previousContract!)
               : readArchivedContractAtRef(
                   projectRoot,

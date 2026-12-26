@@ -8,7 +8,13 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { gitSpawnEnv } from "@vaultcompass/intent-guard-core";
+import {
+  GIT_PINS,
+  TrustBaseError,
+  gitSpawnEnv,
+  resolveDiffBase,
+  type ResolvedBase,
+} from "@vaultcompass/intent-guard-core";
 
 export interface ChangedPathOptions {
   projectRoot: string;
@@ -16,8 +22,8 @@ export interface ChangedPathOptions {
   paths: string[];
   /** Add the git index (--staged). */
   staged: boolean;
-  /** Add everything changed since the merge base with this ref (--base). */
-  base: string;
+  /** Add everything changed since the merge base with this base (--base). */
+  base?: string | ResolvedBase;
 }
 
 /**
@@ -69,7 +75,7 @@ export function stagedPaths(projectRoot: string): string[] {
   // does not say "not a git repository", it falls into --no-index mode and
   // complains about the flag.
   try {
-    execFileSync("git", ["rev-parse", "--git-dir"], {
+    execFileSync("git", [...GIT_PINS, "rev-parse", "--git-dir"], {
       cwd: projectRoot,
       env: gitSpawnEnv(),
       encoding: "utf8",
@@ -90,6 +96,7 @@ export function stagedPaths(projectRoot: string): string[] {
     const out = execFileSync(
       "git",
       [
+        ...GIT_PINS,
         "-c",
         "core.quotePath=false",
         "diff",
@@ -141,7 +148,9 @@ function explicitPathIssue(path: string): string | null {
 }
 
 /**
- * Paths changed since the merge base of `baseRef` and HEAD.
+ * Paths changed since the merge base of `base` and HEAD, both as the commit
+ * ids the base was resolved to. A name is resolved here first, by the same
+ * rule; the CLIs pass a base they have already resolved.
  *
  * Three dots, not two: a pull request is judged on what the branch added since
  * it forked, not on the difference between two tips, so commits that landed on
@@ -162,21 +171,20 @@ function explicitPathIssue(path: string): string | null {
  * empty set, because an empty set makes the gate pass and this gate exists to
  * block.
  */
-export function basePaths(projectRoot: string, baseRef: string): string[] {
-  // Refused here, inside the function that calls git, so no caller can skip
-  // it. Git reads "-Sxyz...HEAD" as a pickaxe option rather than a range and
-  // lists nothing, and an empty list passes. Exit 2, could-not-run, like an
-  // unknown ref. Not --end-of-options: older gits do not all accept it.
-  if (baseRef.startsWith("-")) {
-    console.error(
-      `intent-guard: refusing base ref "${baseRef}": it starts with a dash, so git would read it as an option rather than a revision. Nothing was checked.`,
-    );
+export function basePaths(projectRoot: string, base: string | ResolvedBase): string[] {
+  let resolved: ResolvedBase;
+  try {
+    resolved = resolveDiffBase(projectRoot, base);
+  } catch (error) {
+    if (!(error instanceof TrustBaseError)) throw error;
+    console.error(error.message);
     process.exit(2);
   }
   try {
     const out = execFileSync(
       "git",
       [
+        ...GIT_PINS,
         "-c",
         "core.quotePath=false",
         "diff",
@@ -184,7 +192,7 @@ export function basePaths(projectRoot: string, baseRef: string): string[] {
         "--ignore-submodules=none",
         "--name-only",
         "-z",
-        `${baseRef}...HEAD`,
+        `${resolved.commit}...${resolved.head}`,
         // Ends the revisions. Without it a file named exactly like the range
         // makes git refuse with "ambiguous argument", and the run exits 2.
         "--",
@@ -200,7 +208,7 @@ export function basePaths(projectRoot: string, baseRef: string): string[] {
     return splitPaths(out);
   } catch (error) {
     console.error(
-      `intent-guard: cannot list paths changed since base ref "${baseRef}": ${gitFailureReason(error)}`,
+      `intent-guard: cannot list paths changed since base ref "${resolved.name}": ${gitFailureReason(error)}`,
     );
     process.exit(2);
   }
@@ -228,7 +236,7 @@ export function collectChangedPaths(options: ChangedPathOptions): string[] {
 
   const collected = [...options.paths];
   if (options.staged) collected.push(...stagedPaths(options.projectRoot));
-  if (options.base) collected.push(...basePaths(options.projectRoot, options.base));
+  if (options.base !== undefined) collected.push(...basePaths(options.projectRoot, options.base));
 
   const seen = new Set<string>();
   const unique: string[] = [];
