@@ -696,6 +696,12 @@ runs:
         # read. The CLI refuses it too; this holds for every `version`.
         if [[ -n "${IG_TRUST_BASE}" || -n "${GITHUB_BASE_REF:-}" ]]; then
           project_prefix="${ROOT}"
+          # 1 once a directory walked so far is the top of a repository. The
+          # first one is the checkout: the workspace root, or below it when
+          # actions/checkout was given a `path`. One inside that is a submodule
+          # or a clone, and which repository it is can be the author's choice.
+          in_repository=0
+          if [[ -e "${ROOT}/.git" || -L "${ROOT}/.git" ]]; then in_repository=1; fi
           IFS='/' read -r -a project_segments <<< "${IG_PROJECT}"
           for segment in "${project_segments[@]}"; do
             if [[ -z "${segment}" || "${segment}" == "." ]]; then
@@ -707,11 +713,15 @@ runs:
               printf '::error::A link the pull request carries could point the gate at another project. Name the directory itself.\n'
               exit 1
             fi
-            if [[ -e "${project_prefix}/.git" || -L "${project_prefix}/.git" ]]; then
+            if [[ ! -e "${project_prefix}/.git" && ! -L "${project_prefix}/.git" ]]; then
+              continue
+            fi
+            if (( in_repository == 1 )); then
               printf '::error::intent-guard: `project` is inside a submodule or another repository in the checkout: %q\n' "${IG_PROJECT}"
               printf '::error::The pull request can choose which repository that is. Run intent-guard in that repository itself.\n'
               exit 1
             fi
+            in_repository=1
           done
         fi
 

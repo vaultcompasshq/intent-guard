@@ -1156,6 +1156,26 @@ describe("action.yml: the base commit of a pull request", () => {
     expect(runGate(shallow(refs)).argv).toContain("--trust-base");
   });
 
+  it("is found in a checkout below the workspace root", () => {
+    const below = (project: string): Pull & { harness: Harness } => {
+      const harness = makeHarness({ project });
+      const inner = { ...harness, workspace: join(harness.workspace, "src") };
+      mkdirSync(inner.workspace);
+      return { harness, ...checkoutPullRequest(inner, { "app/x.txt": "x\n" }) };
+    };
+    for (const project of ["src", "src/app"]) {
+      const p = below(project);
+      passed(p.base, project)(runGate(p.harness));
+    }
+    // A repository inside that checkout is still refused.
+    const p = below("src/app");
+    mkdirSync(join(p.harness.workspace, "src", "app", ".git"));
+    const run = runGate(p.harness);
+    expect(run.status).not.toBe(0);
+    expect(run.stdout).toMatch(/::error::.*`project`.*submodule or another repository/);
+    expect(run.argv).toEqual([]);
+  });
+
   it("stays when the base branch moved on and the rules there are the same", () => {
     // The second is another project's rules, not this one's.
     for (const file of ["c.txt", ".intent-guard/config.yaml"]) {
