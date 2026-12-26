@@ -255,11 +255,11 @@ below for which package version that tag actually installs.
 
 The action passes a commit id for both flags, not a branch name: the commit
 GitHub merged the pull request onto when that merge is what is checked out (the
-default on `pull_request`), and otherwise the tip of the base branch in the
-checkout. The log shows the branch name beside it. The base branch can move on
-after GitHub's merge. If the contract, `config.yaml` or the
+default on `pull_request`), and otherwise the base commit the event names. The log
+shows the branch name beside it. A branch in the checkout never chooses it. The
+base branch can move on after that. If the contract, `config.yaml` or the
 contracts archive (in `.intent-guard/` or the older `.conductor/`) differs
-between the commit it merged onto and the base branch in the checkout, the step exits 2 and
+between that commit and the base branch in the checkout, the step exits 2 and
 asks for the branch to be updated. **An open pull request therefore goes red when
 the intent-guard rules on its base branch change, until it is updated from that
 branch.** Other changes on the base branch do not affect it.
@@ -268,6 +268,15 @@ The checkout has to contain the pull request: its head commit has to be the
 commit checked out, a parent of it, or in its history. Otherwise there is nothing
 to judge and the step exits 2. That is the case with the default checkout on
 `pull_request_target`, which is the base branch.
+
+Use the default merge checkout. With the pull request's head checked out instead,
+the base commit the event names can be older than the base branch the head was
+last merged with, and the run then counts changes of the base branch as the pull
+request's.
+
+An explicit `base` or `trust-base` input is only as good as the remote it was
+fetched from. When the workflow checks out a fork, `origin` is the fork, and
+`refs/remotes/origin/main` is a branch the author of the pull request controls.
 
 When a pull request is retargeted to another base branch, GitHub does not run the
 check again unless the workflow lists `edited` in its `pull_request` types
@@ -313,7 +322,7 @@ binary rather than about the change. Run this on `ubuntu-latest` or
 |-------|---------|--------------|
 | `version` | `1.13.1` | Exact version of `@vaultcompass/intent-guard` to install: three dot-separated numbers with no leading zeros, nothing else (the exact pattern is in `action.yml`). A dist-tag is refused: with one, the program judging a pull request is whichever the registry served that morning. So is anything npm would read as a path rather than a version, such as a value starting with `.` or ending in `.tgz`. |
 | `project` | `.` | Project root, relative to the workspace. No `..`, no absolute path, no leading `-`. |
-| `base` | *(from the event)* | Ref the changed paths are measured against. A full ref name or a full commit id; see [How a base is named](docs/cli-reference.md#how-a-base-is-named). On a `pull_request` event, a commit of the base branch, by id. It decides which paths are judged, never where the rules are read from; the action warns on a run that has one and no trust base. |
+| `base` | *(from the event)* | Ref the changed paths are measured against. A full ref name or a full commit id; see [How a base is named](docs/cli-reference.md#how-a-base-is-named). On a `pull_request` event, the base commit, by id. It decides which paths are judged, never where the rules are read from; the action warns on a run that has one and no trust base. |
 | `paths` | *(empty)* | Explicit comma-separated paths instead of, or as well as, `base`. One line: a newline in the value is refused rather than read as another separator. |
 | `trust-base` | *(from the event)* | Ref the contract, config and contracts archive are read from. Named the same way as `base`. On a `pull_request` event, the same commit. An explicit value redirects pull-request mode; there is no value that turns it off, and `off` is refused. |
 | `require-frozen` | `true` | `false` stops a missing or unfrozen contract from blocking. With no contract at all, the action reports that nothing was checked instead of blocking (`intent-guard: skipped, nothing was checked`) and exits 0; an unfrozen contract is still scored. |

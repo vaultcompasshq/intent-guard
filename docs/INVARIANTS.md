@@ -845,18 +845,17 @@ protected_paths carries a wildcard glob ending in '/'" in
 when a frozen contract carries a wildcard glob ending in '/', and says it
 protects nothing" in `packages/core/tests/gate-budget.test.ts`.
 
-## On a pull request the Action passes a commit of the base branch, by id
+## On a pull request the Action passes the base commit, by id
 
 When the `base` or the `trust-base` input is empty on a pull request, the run step
 (`action.yml#runs.steps.run`) fills it with a full commit id. On `pull_request`
 with GitHub's own merge checked out (HEAD is `github.sha`, two parents, the second
-the pull request's head) it is the first parent. A contract, `config.yaml` or
-contracts archive that differs between that commit and
-`refs/remotes/origin/<base branch>`, under `.intent-guard/` or `.conductor/` of
-the project, is then exit 2. For any other checkout it is the commit
-`refs/remotes/origin/<base branch>` is at, found under exactly that name, so the
-rules are the current ones and nothing is compared. A base branch that is not in
-the checkout is exit 2 in both cases.
+the pull request's head) it is the first parent; otherwise it is the event's base
+commit. Either has to be in the checkout. A ref in the checkout never chooses it,
+since `origin` is the author's own repository when a fork is checked out:
+`refs/remotes/origin/<base branch>` is only compared with it. That ref has to be
+in the checkout too, and a contract, `config.yaml` or contracts archive that
+differs there, under `.intent-guard/` or `.conductor/` of the project, is exit 2.
 
 Before that, and with explicit inputs too, the event's pull request head has to be
 in the checkout: the commit checked out, a parent recorded in that commit (read
@@ -872,8 +871,13 @@ commit of a pull request"). The list of files compared is held to what the
 commands read from the base by "are the ones the Action compares with the base
 branch" in `packages/skill/tests/pull-request-change.test.ts`.
 
-Known limit: the files are compared with the base branch as the checkout has it,
-so a rule that changes after the checkout is not seen until the next run.
+Known limits. The files are compared with the base branch as the checkout has it,
+so a rule that changes after the checkout is not seen until the next run, and one
+that changed upstream is not seen in a checkout of a fork. With the head checked
+out instead of GitHub's merge, the event's base commit can be older than the base
+branch the head was last merged with, and changes of the base branch then count as
+the pull request's; use the default merge checkout. An explicit `base` or
+`trust-base` input is only as good as the remote it was fetched from.
 
 ## The shipped Actions samples read the rules from the base
 

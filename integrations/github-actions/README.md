@@ -19,7 +19,7 @@ judges the pull request.
 It decides both bases from the event, as one commit id: `--base` for the paths it
 judges, and `--trust-base` for where the contract, the config and the contracts
 archive are read from. When one of those files has changed on the base branch
-since GitHub merged the pull request onto it, it exits 2 and asks for the pull
+since that commit, it exits 2 and asks for the pull
 request to be updated. It also exits 2 when the checkout does not contain the pull
 request. A workflow that forgets `--trust-base` reads
 the rules out of the branch it is judging, so a pull request can widen its own
