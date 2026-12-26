@@ -644,7 +644,7 @@ describe("every git call that reads the base, the head or the change is pinned",
     await exec("bash", [join(HOOKS, "conductor-session-start.sh")], { cwd: f.dir, env: hookEnv, input: "{}" });
     await exec("bash", [join(HOOKS, "conductor-stop-check.sh")], { cwd: f.dir, env: hookEnv, input: "{}" });
     const seen = readFileSync(join(dirname(log), "mark"), "utf8").trim().split("\n");
-    expect(readFileSync(log, "utf8")).toContain("...HEAD");
+    expect(readFileSync(log, "utf8")).toContain("merge-base --all");
     expect([...new Set(seen)]).toEqual([
       expect.stringMatching(/^seen false false \/dev\/null\/intent-guard-no-grafts$/),
     ]);
