@@ -194,7 +194,7 @@
     },
     "django-hasher-timing": {
       "commit": {
-        "exitCode": 1,
+        "exitCode": 0,
         "output": {
           "budget": {
             "action": "ok",
@@ -205,10 +205,10 @@
           "contractFrozen": true,
           "crossSessionDrift": null,
           "drift": {
-            "action": "soft_block",
+            "action": "proceed",
             "categories": {
               "ac_divergence": 0,
-              "constraint_violation": 90,
+              "constraint_violation": 0,
               "scope_creep": 0,
               "undocumented_pivot": 0
             },
@@ -219,21 +219,19 @@
                 "matched": [
                   "authentication"
                 ],
-                "message": "critical constraint at risk: \"Do not change the authentication backends\" (matched: authentication)",
+                "message": "possible critical constraint at risk: \"Do not change the authentication backends\" (matched: authentication)",
                 "rule_id": "constraint_violation:Do not change the authentication backends",
-                "strength": "strong"
+                "strength": "partial"
               }
             ],
             "findings": [
-              "critical constraint at risk: \"Do not change the authentication backends\" (matched: authentication)"
+              "possible critical constraint at risk: \"Do not change the authentication backends\" (matched: authentication)"
             ],
-            "overall": 71
+            "overall": 0
           },
-          "exitCode": 1,
-          "reasons": [
-            "Drift soft_block (score 71/100). Resolve drift or log an acknowledged pivot before continuing."
-          ],
-          "status": "blocked",
+          "exitCode": 0,
+          "reasons": [],
+          "status": "ok",
           "warnings": []
         },
         "paths": {

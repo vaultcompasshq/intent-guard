@@ -48,9 +48,15 @@ For out_of_scope items, drift prefers path matches to file-name keywords:
 when a keyword inside a changed file's name ("sync" in `SyncStatus.tsx`) is
 the only evidence, the finding is reported as possible and not counted. Any
 other evidence (a directory, a path the item writes out, a word naming the
-file exactly, such as `Dockerfile` or `.env.local`) keeps the full strength.
-Constraints are never demoted. The hook and the Action pass no signals, so
-there a path is the only evidence. See
+file exactly, such as `Dockerfile` or `.env.local`) keeps the full strength,
+subject to the next rule. Constraints are never demoted for a file name.
+
+For constraints and out_of_scope items alike, a lone word that matches only
+by being part of another is reported as possible and not counted when the
+rule names something else too: "Do not change the authentication backends"
+against `auth/hashers.py`. "Do not modify authentication" names one thing and
+still blocks there. The hook and the Action pass no
+signals, so there a path is the only evidence. See
 [the drift rules](docs/cli-reference.md#unified-intent-guard).
 
 What it does not do is read the diff. It sees which files a change touched,

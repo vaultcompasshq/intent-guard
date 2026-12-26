@@ -70,13 +70,62 @@ increment, when the constraint's `source` is a prose rules file (`CLAUDE.md`,
 capped finding carries `advisory: true` on `finding_details`. See
 `intent-guard check` below.
 
+**Which words match.** A word of the rule matches a word of the path, a
+path-category token or a word of a signal when the two are equal, or when
+either one contains the other and the shorter has at least four characters.
+So `migrations` matches `migration`, `lockfile` matches `lock`, and
+`authentication` matches `auth`. A containment match is loose unless one of
+these holds:
+
+- the path word starts with the whole rule word, whatever is left over
+  (`billing` against `billingservice`, `migration` against `migrations`);
+- the rule word starts with the path word and at most four characters are
+  left over, a prefix stem (`lockfile` against `lock`).
+
+So `authentication` against `auth`, `attestation` against `test`, and `user`
+against `superuser` are loose.
+
+**One loosely contained word of a longer rule does not block.** When the only
+evidence for a `strong` match is one loosely contained word, and the rule has
+two or more counted words, the match is recorded as `partial` instead. "Do not
+change the authentication backends" against `django/contrib/auth/hashers.py`
+is reported as possibly at risk and scores 0; against
+`django/contrib/auth/backends.py` two words match and it blocks. Not counted,
+anywhere in the rule:
+
+- words the tokenizer drops, such as "change" and "code";
+- words shared with `in_scope`;
+- action words in their usual forms: modify and modification, touch, edit,
+  alter, update, rewrite, remove, delete, refactor, weaken, disable, bypass,
+  break, replace, regenerate;
+- generic nouns, singular or plural: flow, logic, system, module, layer,
+  handling, behavior, path.
+
+"Do not modify authentication", "Authentication must not be modified" and "Do
+not change the authentication flow" therefore have one counted word and still
+block on `src/auth/session.ts`. Any other second word counts: "Do not change
+authorization rules" against `src/auth/policy.ts` only warns. To block on a
+directory whatever the wording, use `protected_paths`. A rule that names the
+changed file, under the closed file-name rule or the safety net below, or that
+writes out a slash path the change touches, is not affected. This applies to
+constraints and to out_of_scope items, whatever `strong_coverage` is set to,
+and it only lowers a match.
+
+**Known wrong blocks this leaves as they were.** One exact word of a two-word
+rule is still `strong`: "Never add a runtime dependency" blocks a change under
+`src/runtime/`, because one word of two is coverage 0.5. So is a rule matched
+on its own verb ("Do not update dependencies" against `src/update/`), and a
+path word that only happens to start with the rule word ("Do not change the
+port mapping" against `src/portfolio/`).
+
 **An out_of_scope match whose only evidence is a file-name keyword is not
 counted.** A rule "Do not change sync" and a changed
 `src/components/SyncStatus.tsx` share only `sync`, from the file name, so the
 finding is recorded as `partial` with "(file name only, not counted)" in its
 message and scores 0. The demotion fires only when the file name is the
 sole evidence. Any other evidence and the full strength counts, the name
-tokens included: a directory segment (`src/middleware/auth.ts` against
+tokens included, subject to the rule above on one loosely contained word: a
+directory segment (`src/middleware/auth.ts` against
 "Never touch the auth middleware" is strong), a path-category token
 (`package.json` is a manifest), a slash fragment the item writes out, a word
 of the item that names the file under the closed file-name rule below, or a
@@ -84,10 +133,11 @@ match in `--signals`. The pre-commit hook (`check --staged`) and the GitHub
 Action pass no `--signals`, so in those runs a changed path is the only
 evidence there is.
 
-**Constraints are never demoted.** A constraint's match keeps the strength
-it had in 1.9.0, file name included: "Never modify billing" against
-`src/billing.ts` and "Never edit the lockfile" against `pnpm-lock.yaml`
-block.
+**Constraints are never demoted for a file name.** A constraint's match
+counts a word that comes only from the file name: "Never modify billing"
+against `src/billing.ts` and "Never edit the lockfile" against
+`pnpm-lock.yaml` block. The rule above on one loosely contained word does
+apply to constraints.
 
 **The closed file-name rule.** This is the rule an author can rely on to
 guard a file by name. The item is read as written, with markdown backslash
@@ -145,7 +195,8 @@ codeowners" against `.github/CODEOWNERS` block, as they did in 1.9.0. A
 basename without its extension is never matched this way ("Do not touch
 billing" against `src/Billing.tsx` stays a pass), nor is a name behind a
 path separator (`~/Dockerfile`, `infra/Dockerfile`). The net only stops
-the demotion of a match the tokens already made, so it never blocks a
+a match the tokens already made from being lowered, by the file-name keyword
+rule or by the rule on one loosely contained word, so it never blocks a
 change 1.9.0 passed.
 
 **Matchers are built from what a rule prohibits.** Leading negation markers
