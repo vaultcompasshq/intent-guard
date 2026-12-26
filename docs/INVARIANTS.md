@@ -222,9 +222,9 @@ config").
 `--base` ends its revisions with `--` (`packages/skill/src/changed-paths.ts#basePaths`),
 so a file named like the range is not read as one. Pinned by "judges a branch
 that adds a file named like the range it is diffed with" in
-`packages/skill/tests/base-ref.test.ts`. `basePaths` refuses a ref that starts
-with a dash itself, exit 2, because git
-reads `-Sxyz...HEAD` as an option and lists nothing. Pinned by `refuses a --base
+`packages/skill/tests/base-ref.test.ts`. A name that starts
+with a dash is refused before git sees it, exit 2, in `basePaths` too when it is
+handed a name rather than a resolved base. Pinned by `refuses a --base
 value that starts with a dash (-Sxyz) as could-not-run` and its `-Gnomatch`,
 `-O/dev/null`, `-p` and `-R` twins, by "refuses a dash-leading ref inside
 basePaths itself, not only in the caller" in
@@ -232,54 +232,109 @@ basePaths itself, not only in the caller" in
 value that starts with a dash as could-not-run" in the same file. That refusal is exit 2 only for a
 value with a single leading dash: the parser in `packages/skill/src/check-cli.ts`
 reads a `--base` or `--trust-base` value that starts with `--` as a missing
-value and answers with the usage text and exit 1, like any usage error.
+value and answers with the usage text and exit 1, like any usage error. An
+empty value is a name, and is refused with exit 2.
 
 ## Every git call the TypeScript code makes runs with replace refs disabled
 
 `packages/core/src/git-env.ts#gitSpawnEnv` returns the environment for
 every git child process the packages spawn: `GIT_NO_REPLACE_OBJECTS=1`, and
 `core.useReplaceRefs=false` appended to the caller's `GIT_CONFIG_COUNT`
-entries, so repository config cannot turn replace refs back on. No git
-argument changes. It is passed as `env` at every `git` spawn in
+entries, so repository config cannot turn replace refs back on. It also names
+a graft file that cannot exist, so a commit's parents are the ones it records.
+It is passed as `env` at every `git` spawn in
 `packages/skill/src/changed-paths.ts`, `packages/skill/src/freeze-cli.ts`,
-`packages/core/src/trust-base.ts` and `packages/core/src/hook.ts`. A git older
+`packages/core/src/base-ref.ts` and `packages/core/src/hook.ts`. The calls that
+read the base or list the change also pass `-c core.useReplaceRefs=false` and
+`-c core.commitGraph=false` (`packages/core/src/base-ref.ts#GIT_PINS`). A git older
 than 2.31 ignores `GIT_CONFIG_COUNT`. On git 2.31 or newer, replace refs are
-disabled for every git call the tool makes; on an older git only the first
-variable applies, which repository configuration can override, so git 2.31 or
-newer is required for that protection.
+disabled for every git call the tool makes; on an older git the calls without
+the `-c` pins have only the first variable, which repository configuration can
+override, so git 2.31 or newer is required for that protection there.
 Pinned by `packages/skill/tests/base-ref.test.ts` (describe block "replace refs
 do not change what the gate lists", "--staged still lists a staged file when a
 replace ref makes the cached diff empty", "--staged still lists it when
 repository config turns replace refs on" and "--base still lists a committed
-file when a replace ref shows the tip as the base"). The second is red with
-only the first variable set; all three go red with the environment removed from
-the helper.
+file when a replace ref shows the tip as the base"), and by "a replace ref and a
+graft change nothing" and "uses one commit throughout when the refs move during
+the run" in `packages/skill/tests/base-name.test.ts`.
 
-## A trust-base read is never redirected by a dash or a file name
+## The base is resolved once, from a name that can mean one thing only
 
-Every git call in `packages/core/src/trust-base.ts` that takes a ref refuses
-one that starts with a dash before git sees it
-(`packages/core/src/trust-base.ts#refuseDashRef`, called in
-`packages/core/src/trust-base.ts#resolve` for rev-parse,
-`packages/core/src/trust-base.ts#readFileAtRef` for show and
-`packages/core/src/trust-base.ts#treeEntry` for ls-tree), with a
-`TrustBaseError`, which every CLI turns into exit 2. Pinned by
-`packages/core/tests/trust-base-refs.test.ts` (describe block "trust-base
-git calls refuse a dash-leading ref") and by "refuses a --trust-base
-value that starts with a dash, by name" in
-`packages/skill/tests/trust-base.test.ts`.
+`--trust-base` and `--base` follow one rule
+(`packages/core/src/base-ref.ts#resolveRunBases`, called by `check` and `report`
+before anything else is read; `drift` has only `--trust-base`, through
+`packages/core/src/trust-base.ts#loadTrustedControls`). Each name is resolved
+once, to a commit id, and only commit ids reach git after that: the tree
+listings, and both ends of the `--base` diff. One name given to both flags is
+one lookup. The name stays in messages, reports and JSON.
 
-`git show` ends its revision with `--` (`packages/core/src/trust-base.ts#readFileAtRef`),
-so a file in the
-tree named like `main:./.intent-guard/config.yaml` does not make the read fail.
-A control file or archived contract that `ls-tree` lists but `git show` cannot
-read is a `TrustBaseError` (`packages/core/src/trust-base.ts#readListedBlob`, used in
+What is accepted is a closed list
+(`packages/core/src/base-ref.ts#resolveName`), and everything else is exit 2 with
+a line that says what to pass:
+
+- a full commit id, of the length this repository uses;
+- a full ref name (`refs/...`) that `git for-each-ref` lists under exactly that
+  name;
+- a short name that is one local branch or one remote branch, and no tag;
+- `HEAD`, taken from `git symbolic-ref` and the same listing, or from the
+  detached id.
+
+Each may be followed by parent steps (`~1`, `^2`) or `^{commit}`, applied to the
+object id and never to the name. Refused by shape before git is asked anything
+(`packages/core/src/base-ref.ts#splitName`): an empty value, a leading dash, a
+colon, `..`, `@{`, a backslash, white space, a control character and any other
+`^` form. Refused whatever refs exist: `@`, `FETCH_HEAD` and its kind, a name
+starting `heads/`, `tags/` or `remotes/`, and the name of a remote alone. Also
+refused: a name only a tag has, a local branch written like a remote one when
+the remote one is missing, and `refs/remotes/<remote>/HEAD` when it is not a
+symbolic ref. A git call that fails is exit 2, never "no such ref".
+
+A base that is `HEAD`, or another commit with `HEAD`'s tree, is refused for
+`--trust-base`, and for `--base` when `--trust-base` is given too
+(`packages/core/src/base-ref.ts#refuseHead`). `--base` alone may be `HEAD`; the
+run says so on stderr (`packages/core/src/base-ref.ts#diffBaseNote`), and stdout
+does not change.
+
+Pinned by `packages/skill/tests/base-name.test.ts`, which runs each row for both
+flags through the built CLI and checks which commit was used: "accepts main,
+origin/main, the full names and a full id", "applies parent steps to the
+commit", "refuses origin/main, with or without parent steps, when a tag has the
+name too", "refuses a name only a tag has, and takes the tag by its full name",
+"does not look for a full ref name anywhere else", "refuses origin/main when a
+local branch has the name, with and without the remote one", "refuses reserved
+names whatever refs carry them", "HEAD is where HEAD points, not a branch or tag
+of that name", "HEAD with no commit is refused even when a tag is named HEAD",
+"takes origin/HEAD only when it is a symbolic ref", "refuses a shortened commit
+id", "refuses an id of the other length in a SHA-1 and in a SHA-256 repository",
+"uses one commit throughout when the refs move during the run", "a git call that
+fails is exit 2, never a missing ref", "refuses an empty value, a dash, a colon,
+a range, white space and a backslash", "refuses @, an upstream and a reflog
+position" and "refuses every suffix but parent steps and a peel to a commit" in `packages/skill/tests/base-name.test.ts`; and for the HEAD table
+by "--trust-base: refused, by commit and by tree", "--base with --trust-base:
+refused, by commit and by tree", "--base alone: allowed, said on stderr, and
+--json stays one JSON document" and "the Stop hook still works when the session
+has committed nothing" in the same file.
+
+Known limits. On a disk that ignores case (macOS by default), two remote
+branches whose names differ only in case share one file, so after a fetch either
+name can show the other's commit; only a full commit id is safe there. Two
+remotes where one name begins with the other can write the same remote-tracking
+ref. `HEAD~1` on a pull request is a commit the pull request chose; it is for
+local use.
+
+## A trust-base read is by object id, and a failed read is not an absent file
+
+A control file or archived contract is looked up with `git ls-tree` on the
+resolved commit (`packages/core/src/trust-base.ts#treeEntry`) and read with `git
+cat-file blob` by the object id the listing gives
+(`packages/core/src/trust-base.ts#readListedBlob`, used in
 `packages/core/src/trust-base.ts#readControlFileAtRef` and
-`packages/core/src/trust-base.ts#readArchivedContractAtRef`), never empty text and never "no
-such file". So is an `ls-tree` that exits non-zero
-(`packages/core/src/trust-base.ts#treeEntry`); only a listing that succeeds and
-names nothing means the base
-carries no such file. Pinned by `packages/skill/tests/trust-base.test.ts`
+`packages/core/src/trust-base.ts#readArchivedContractAtRef`), so no file name in
+the checkout is part of the read. A listed file that cannot be read, and an
+`ls-tree` that exits non-zero, are a `TrustBaseError`, which every CLI turns into
+exit 2; only a listing that succeeds and names nothing means the base carries no
+such file. Pinned by `packages/skill/tests/trust-base.test.ts`
 (describe block "a file named like a revision does not change a trusted read", "reads the
 base config, not the defaults, when the head adds a file named after it",
 "reads the base contract when the head adds a file named after it", "reads the
@@ -290,6 +345,13 @@ could-not-run when a control file is listed at the base but cannot be read" and
 "throws when the ref's tree cannot be listed" in
 `packages/core/tests/trust-base-refs.test.ts`, with "still returns null for a
 path the ref simply does not carry" in the same file guarding the absent case.
+
+The exported readers that take a ref on its own resolve it by the rule above
+(`packages/core/src/base-ref.ts#namedCommit`), so each refuses a name that starts
+with a dash. Pinned by `packages/core/tests/trust-base-refs.test.ts` (describe
+block "trust-base git calls refuse a dash-leading ref") and by "refuses a
+--trust-base value that starts with a dash, by name" in
+`packages/skill/tests/trust-base.test.ts`.
 
 ## Under `--trust-base` the contract judged is the base's, and only the base's
 
@@ -652,7 +714,8 @@ protects nothing" in `packages/core/tests/gate-budget.test.ts`.
 ## The shipped Actions samples read the rules from the base
 
 Both `integrations/github-actions/*.yml.sample` files pass `--base
-"origin/$BASE_REF"` and `--trust-base "origin/$BASE_REF"` in their "Check
+"refs/remotes/origin/$BASE_REF"` and `--trust-base
+"refs/remotes/origin/$BASE_REF"` in their "Check
 intent + budget" step, and pin an exact intent-guard version rather than
 `@latest` in their install step
 (`integrations/github-actions/conductor-drift-ci.yml.sample#jobs.intent-guard-drift.steps`,

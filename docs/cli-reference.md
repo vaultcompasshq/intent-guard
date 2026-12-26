@@ -475,7 +475,7 @@ correct --promote` (which records `source: user-correction`) can block.
 |------|---------|
 | `--project <root>` | target project |
 | `--staged` | auto-collect staged paths via `git diff --cached --name-only` |
-| `--base <ref>` | auto-collect paths changed since the merge base with `<ref>`, via `git diff --name-only <ref>...HEAD` |
+| `--base <ref>` | auto-collect paths changed since the merge base with `<ref>`, via `git diff --name-only <base commit>...<head commit>` |
 | `--trust-base <ref>` | pull-request mode: read every control input from `<ref>` |
 | `--paths a,b` | explicit changed paths |
 | `--signals "x,y"` | free-text descriptions of what changed (open vocabulary) |
@@ -499,11 +499,13 @@ after `Status: ok`, and `report --json` carries it as `gate.skipReason`.
 A run with a contract but no changed path to judge (no `--paths`, an empty
 `--staged`, or a `--base` with no difference, such as `HEAD`) prints
 `Intent Guard gate: ok, 0 changed paths judged` instead of the bare ok line.
-The `--json` output is unchanged: status `"ok"`, and no drift scored.
+The `--json` output is unchanged: status `"ok"`, and no drift scored. A
+`--base` that is `HEAD`, or another commit with the same tree, is also named on
+stderr.
 
 Exit 0 = ok, 1 = blocked, 2 = could not run: `--base` or `--trust-base` would
-not resolve or its value starts with a single dash such as `-S` (git would read
-it as an option), a control file or an archived contract the trust base lists
+not resolve or is a name the gate does not accept (see
+[How a base is named](#how-a-base-is-named)), a control file or an archived contract the trust base lists
 could not be read, or `config.yaml` was refused by the schema.
 
 A `--base` or `--trust-base` with no value, or whose value starts with `--`, is
@@ -519,7 +521,60 @@ replace refs disabled (`GIT_NO_REPLACE_OBJECTS=1`, plus
 2.31). On git 2.31 or newer, replace refs are disabled for every git call the
 tool makes; on an older git only the environment variable applies, which
 repository configuration can override, so git 2.31 or newer is required for
-that protection.
+that protection. The calls that read the base or list the change also pass
+`-c core.useReplaceRefs=false -c core.commitGraph=false`, and no git call reads
+a graft file.
+
+### How a base is named
+
+`--base` and `--trust-base` follow one rule, in `check`, `report` and `drift`.
+The name is resolved once, before anything else is read, to a commit id, and
+only that id is used after that. Messages, reports and JSON keep the name you
+gave. Accepted:
+
+| Name | Example |
+|------|---------|
+| a full ref name | `refs/remotes/origin/main`, `refs/tags/v1.2.0` |
+| a full commit id | the 40 digits (64 in a SHA-256 repository) |
+| a short name that is one branch and that no tag has | `origin/main`, `main` |
+| `HEAD`, usually with parent steps | `HEAD~1` |
+
+Each may be followed by parent steps (`~1`, `^2`) or `^{commit}`. Everything
+else is exit 2, with a line that says what to pass:
+
+- a bare tag name: `v1.2.0` becomes `refs/tags/v1.2.0`;
+- a shortened commit id or a `git describe` name: pass the full id;
+- a short name that more than one ref has: pass the full ref name;
+- `FETCH_HEAD`, `ORIG_HEAD`, `@`, `@{u}` and reflog positions;
+- `origin` alone, and names starting `heads/`, `tags/` or `remotes/`;
+- a local branch written like a remote one (`origin/x`) when that remote branch
+  is not in the checkout;
+- `refs/remotes/origin/HEAD` when it is not a symbolic ref;
+- an empty value, a leading dash, a colon, `..`, a backslash, white space.
+
+In CI, pass `refs/remotes/origin/<base branch>`.
+
+Whether the base may be `HEAD`, or another commit with `HEAD`'s tree:
+
+| Flags | A base that is `HEAD` |
+|-------|------------------------|
+| `--trust-base` | refused, exit 2 |
+| `--base` with `--trust-base` | refused, exit 2 |
+| `--base` alone | allowed, and named on stderr |
+
+Limits:
+
+- On a disk that ignores case (macOS by default), two branches whose names
+  differ only in case share one file in the clone, so either name can show the
+  other's commit after a fetch. Pass a full commit id there.
+- Two remotes where one name begins with the other, such as `origin` and
+  `origin/rel`, can write the same remote-tracking ref.
+- `HEAD~1` on a pull request is a commit the pull request chose. It is for local
+  use.
+- The rule covers names, not a git directory somebody else can write to before
+  the gate runs.
+- `merge_group` and `pull_request_review` events set no base branch, so those
+  runs have no trust base unless you pass one.
 
 ### Checking a pull request with `--base`
 
@@ -557,8 +612,8 @@ or fetch the base ref explicitly before running the gate:
     BASE_REF: ${{ github.base_ref }}
   run: |
     "$RUNNER_TEMP/ig/bin/intent-guard" check --project "$GITHUB_WORKSPACE" \
-      --base "origin/$BASE_REF" \
-      --trust-base "origin/$BASE_REF"
+      --base "refs/remotes/origin/$BASE_REF" \
+      --trust-base "refs/remotes/origin/$BASE_REF"
 ```
 
 Install outside the checkout and call the binary by absolute path: `npx` or
@@ -577,8 +632,8 @@ rules come from**. They are independent, and a pull-request run passes both:
 
 ```bash
 "$RUNNER_TEMP/ig/bin/intent-guard" check --project "$GITHUB_WORKSPACE" \
-  --base "origin/$BASE_REF" \
-  --trust-base "origin/$BASE_REF"
+  --base "refs/remotes/origin/$BASE_REF" \
+  --trust-base "refs/remotes/origin/$BASE_REF"
 ```
 
 The `vaultcompasshq/intent-guard` action builds that command line, installs
@@ -602,8 +657,8 @@ you to pass `--trust-base <ref>`. The warning is also in the JSON `warnings`
 array. It never changes the status or the exit code: a push run on a protected
 branch is a legitimate place to run `--base` alone.
 
-With it, every control input comes from `<ref>` via `git show`, and the head
-tree is the thing judged:
+With it, every control input comes from the commit `<ref>` names, read by object
+id, and the head tree is the thing judged:
 
 | Control input | Read from |
 |---------------|-----------|
@@ -619,14 +674,14 @@ A control input the head changed **never takes effect** and is reported:
 
 ```
 ✓ Intent Guard gate: ok
-  control inputs from: origin/main
+  control inputs from: refs/remotes/origin/main
   proposed: contract changed in this pull request
 ```
 
 The `--json` output carries the same facts under `trustBase`:
 
 ```json
-{"trustBase":{"ref":"origin/main","proposals":["contract changed in this pull request"],
+{"trustBase":{"ref":"refs/remotes/origin/main","proposals":["contract changed in this pull request"],
   "contractChanged":true,"configChanged":false,"baseContractFound":true,"selfApproval":false}}
 ```
 
@@ -675,7 +730,7 @@ comparison is on resolved commits, not spellings, so a branch, a tag or a raw
 SHA pointing at the head commit are all refused alike. The realistic way in is
 `--trust-base ${{ github.sha }}`: on a `pull_request` event with the default
 `actions/checkout`, that SHA is the merge commit, which is HEAD. Pass
-`"origin/$BASE_REF"` instead, with `BASE_REF` set from `github.base_ref` in the
+`"refs/remotes/origin/$BASE_REF"` instead, with `BASE_REF` set from `github.base_ref` in the
 step's `env`. A branch with no commits ahead of its
 base is refused by the same rule, which is not a case this can tell apart.
 

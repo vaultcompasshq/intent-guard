@@ -156,8 +156,8 @@ step; [action.yml](./action.yml) is the full version.
     BASE_REF: ${{ github.base_ref }}
   run: |
     "$RUNNER_TEMP/ig/bin/intent-guard" check --project "$GITHUB_WORKSPACE" \
-      --base "origin/$BASE_REF" \
-      --trust-base "origin/$BASE_REF"
+      --base "refs/remotes/origin/$BASE_REF" \
+      --trust-base "refs/remotes/origin/$BASE_REF"
 ```
 
 The binary is called by absolute path: a bare `intent-guard` is looked up on
@@ -175,6 +175,14 @@ it. Pass the base branch, not `github.sha`: on a `pull_request` event that SHA
 is the merge commit, and a trust base that resolves to the head commit, or to a
 different commit carrying an identical tree, is refused with exit 2 rather than
 quietly putting the boundary back where it started.
+
+Both flags take the same names, and each is resolved once, to a commit id. Pass
+a full ref name (`refs/remotes/origin/main`) or a full commit id. A short name
+such as `origin/main` works while it is one branch and no tag has the same name.
+A bare tag name, a shortened commit id, `FETCH_HEAD` and `@{u}` are refused with
+exit 2 and a line that says what to pass. On a disk that ignores case, as macOS
+disks do by default, pass a full commit id. The full list is in
+[How a base is named](./docs/cli-reference.md#how-a-base-is-named).
 
 For the pre-commit hook and a local run, behaviour is unchanged **except** that
 a control input which is not a regular file at the path it is named at is now
@@ -274,9 +282,9 @@ binary rather than about the change. Run this on `ubuntu-latest` or
 |-------|---------|--------------|
 | `version` | `1.13.1` | Exact version of `@vaultcompass/intent-guard` to install: three dot-separated numbers with no leading zeros, nothing else (the exact pattern is in `action.yml`). A dist-tag is refused: with one, the program judging a pull request is whichever the registry served that morning. So is anything npm would read as a path rather than a version, such as a value starting with `.` or ending in `.tgz`. |
 | `project` | `.` | Project root, relative to the workspace. No `..`, no absolute path, no leading `-`. |
-| `base` | *(from the event)* | Ref the changed paths are measured against. On a `pull_request` event, `origin/$GITHUB_BASE_REF`. It decides which paths are judged, never where the rules are read from; the action warns on a run that has one and no trust base. |
+| `base` | *(from the event)* | Ref the changed paths are measured against. A full ref name or a full commit id; see [How a base is named](docs/cli-reference.md#how-a-base-is-named). On a `pull_request` event, `refs/remotes/origin/$GITHUB_BASE_REF`. It decides which paths are judged, never where the rules are read from; the action warns on a run that has one and no trust base. |
 | `paths` | *(empty)* | Explicit comma-separated paths instead of, or as well as, `base`. One line: a newline in the value is refused rather than read as another separator. |
-| `trust-base` | *(from the event)* | Ref the contract, config and contracts archive are read from. An explicit value redirects pull-request mode; there is no value that turns it off, and `off` is refused. |
+| `trust-base` | *(from the event)* | Ref the contract, config and contracts archive are read from. Named the same way as `base`. An explicit value redirects pull-request mode; there is no value that turns it off, and `off` is refused. |
 | `require-frozen` | `true` | `false` stops a missing or unfrozen contract from blocking. With no contract at all, the action reports that nothing was checked instead of blocking (`intent-guard: skipped, nothing was checked`) and exits 0; an unfrozen contract is still scored. |
 | `json-output` | *(empty)* | Write the JSON result to this path and expose it as the `result-file` output. Left empty, the verdict is plain text in the job log. Not under `.github/`, which holds the files that decide how this gate runs. |
 

@@ -118,7 +118,9 @@ Requirements:
 - How the change reaches the gate. Committed work since the baseline goes
   through the gate's own `--base`, and staged work through its own `--staged`;
   the gate reads both from git NUL-separated, so no file name and no number of
-  files keeps them from it. Only unstaged edits and untracked files go on the
+  files keeps them from it. The baseline is a full commit id. While the session
+  has committed nothing it is `HEAD`, which `--base` accepts on its own; the
+  gate says so in one line on stderr, and stdout is unchanged. Only unstaged edits and untracked files go on the
   command line as `--paths`, each as `./<path>` so a name starting with `-` is
   not read as a flag, without repeating anything the other two already carry,
   and split into arguments under 128 KiB. Some paths cannot be passed that
