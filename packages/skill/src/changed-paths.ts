@@ -7,6 +7,7 @@
  * already one edit away from disagreeing.
  */
 
+import { isUtf8 } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import {
   GIT_PINS,
@@ -33,9 +34,52 @@ export interface ChangedPathOptions {
  * tab or newline (core.quotePath=false does not stop that), so a file named
  * secrets/a"b.txt reached the budget as "secrets/a\"b.txt" and matched no glob.
  * No trimming either: a trailing space is part of the name.
+ *
+ * Read as bytes. A name that is not valid UTF-8 would be decoded with U+FFFD in
+ * place of what it holds, so several files could become one path and be counted
+ * and matched as one. Such a name is refused, not carried on.
  */
-function splitPaths(output: string): string[] {
-  return output.split("\0").filter((entry) => entry.length > 0);
+function splitPaths(output: Buffer, listing: string): string[] {
+  const paths: string[] = [];
+  for (let start = 0; start < output.length; ) {
+    const nul = output.indexOf(0, start);
+    const end = nul === -1 ? output.length : nul;
+    const name = output.subarray(start, end);
+    if (!isUtf8(name)) refuseName(escapedName(name), listing);
+    if (name.length > 0) paths.push(name.toString("utf8"));
+    start = end + 1;
+  }
+  return paths;
+}
+
+/** A name for a message, in printable ASCII only. */
+function escapedName(name: Uint8Array): string {
+  let out = "";
+  for (const byte of name) {
+    const plain = byte >= 0x20 && byte <= 0x7e && byte !== 0x5c && byte !== 0x22;
+    out += plain ? String.fromCharCode(byte) : `\\x${byte.toString(16).padStart(2, "0")}`;
+    if (out.length >= 240) return `${out}...`;
+  }
+  return out;
+}
+
+function refuseName(escaped: string, listing: string): never {
+  console.error(
+    `intent-guard: a path in ${listing} is not valid UTF-8: "${escaped}". Paths are compared as text, ` +
+      "and this one cannot be told apart from another. Rename the file to a UTF-8 name, or remove it. " +
+      "Nothing was checked.",
+  );
+  process.exit(2);
+}
+
+/** One git call whose output is read as bytes. */
+function gitBytes(projectRoot: string, args: string[]): Buffer {
+  return execFileSync("git", [...GIT_PINS, ...args], {
+    cwd: projectRoot,
+    env: gitSpawnEnv(),
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: GIT_MAX_BUFFER,
+  });
 }
 
 /**
@@ -95,28 +139,17 @@ export function stagedPaths(projectRoot: string): string[] {
     // --no-renames lists both sides of a rename, so moving a file out of a
     // protected directory still names the protected path. See basePaths, also
     // for --ignore-submodules=none.
-    const out = execFileSync(
-      "git",
-      [
-        ...GIT_PINS,
-        "-c",
-        "core.quotePath=false",
-        "diff",
-        "--cached",
-        "--no-renames",
-        "--ignore-submodules=none",
-        "--name-only",
-        "-z",
-      ],
-      {
-        cwd: projectRoot,
-        env: gitSpawnEnv(),
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-        maxBuffer: GIT_MAX_BUFFER,
-      },
-    );
-    return splitPaths(out);
+    const out = gitBytes(projectRoot, [
+      "-c",
+      "core.quotePath=false",
+      "diff",
+      "--cached",
+      "--no-renames",
+      "--ignore-submodules=none",
+      "--name-only",
+      "-z",
+    ]);
+    return splitPaths(out, "the staged files");
   } catch (error) {
     const reason = gitFailureReason(error);
     if (/not a git repository/i.test(reason)) return [];
@@ -183,31 +216,20 @@ export function basePaths(projectRoot: string, base: string | ResolvedBase): str
     process.exit(2);
   }
   try {
-    const out = execFileSync(
-      "git",
-      [
-        ...GIT_PINS,
-        "-c",
-        "core.quotePath=false",
-        "diff",
-        "--no-renames",
-        "--ignore-submodules=none",
-        "--name-only",
-        "-z",
-        `${resolved.commit}...${resolved.head}`,
-        // Ends the revisions. Without it a file named exactly like the range
-        // makes git refuse with "ambiguous argument", and the run exits 2.
-        "--",
-      ],
-      {
-        cwd: projectRoot,
-        env: gitSpawnEnv(),
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-        maxBuffer: GIT_MAX_BUFFER,
-      },
-    );
-    return splitPaths(out);
+    const out = gitBytes(projectRoot, [
+      "-c",
+      "core.quotePath=false",
+      "diff",
+      "--no-renames",
+      "--ignore-submodules=none",
+      "--name-only",
+      "-z",
+      `${resolved.commit}...${resolved.head}`,
+      // Ends the revisions. Without it a file named exactly like the range
+      // makes git refuse with "ambiguous argument", and the run exits 2.
+      "--",
+    ]);
+    return splitPaths(out, `the change since "${resolved.name}"`);
   } catch (error) {
     console.error(
       `intent-guard: cannot list paths changed since base ref "${resolved.name}": ${gitFailureReason(error)}`,
@@ -227,6 +249,9 @@ export function collectChangedPaths(options: ChangedPathOptions): string[] {
   // `/secrets/k`. A real git path has none of these shapes, so a caller that
   // sends one is either buggy or probing, and exit 2 says which.
   for (const path of options.paths) {
+    // An argument is decoded before this code sees it, with U+FFFD for what is
+    // not UTF-8, so a name that holds one may stand for several files.
+    if (path.includes("\u{fffd}")) refuseName(escapedName(Buffer.from(path)), "--paths");
     const issue = explicitPathIssue(path);
     if (issue) {
       console.error(

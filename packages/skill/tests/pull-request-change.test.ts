@@ -293,7 +293,7 @@ intent_guard_gate_args "$2" "$2/../args" "$2/../issues" && tr "\\0" "\\n" <"$2/.
   });
 
   it("names such a path as one the Stop hook cannot pass", () => {
-    const script = `source "$1/conductor-lib.sh"; printf "ok-\\303\\251\\0bad-\\361.ts\\0" | intent_guard_classify_paths "$2/issues" "$2/ok"; tr "\\0" "\\n" <"$2/issues" | LC_ALL=C sed -n 2p; tr "\\0" "\\n" <"$2/ok"`;
+    const script = `source "$1/conductor-lib.sh"; printf "ok-\\303\\251\\0bad-\\361.ts\\0" | intent_guard_classify_paths "$2/issues" "$2/ok"; export LC_ALL=C; tr "\\0" "\\n" <"$2/issues" | LC_ALL=C sed -n 2p; tr "\\0" "\\n" <"$2/ok"`;
     const out = exec("bash", ["-c", script, "bash", HOOKS, tmpDir()], ROOT);
     const accented = `./ok-${String.fromCodePoint(0xe9)}`;
     expect(out.stdout.trim().split("\n")).toEqual([expect.stringContaining("not valid UTF-8"), accented]);

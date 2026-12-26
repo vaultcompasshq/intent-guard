@@ -335,6 +335,10 @@ intent_guard_path_reason() {
     INTENT_GUARD_PATH_REASON='it contains a comma, and --paths is comma-separated'
   elif [[ "$path" == *\\* ]]; then
     INTENT_GUARD_PATH_REASON='it contains a backslash, which intent-guard-check refuses in --paths'
+  elif [[ "$path" == *[!\ -~]* ]] && command -v iconv >/dev/null 2>&1 &&
+    ! printf '%s' "$path" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; then
+    # Without iconv the gate still refuses such a name, as could-not-run.
+    INTENT_GUARD_PATH_REASON='its name is not valid UTF-8, so it cannot be told apart from another path; rename it'
   fi
   [[ -n "$INTENT_GUARD_PATH_REASON" ]]
 }
