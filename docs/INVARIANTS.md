@@ -872,8 +872,10 @@ commands read from the base by "are the ones the Action compares with the base
 branch" in `packages/skill/tests/pull-request-change.test.ts`.
 
 Known limits. The files are compared with the base branch as the checkout has it,
-so a rule that changes after the checkout is not seen until the next run, and one
-that changed upstream is not seen in a checkout of a fork. With the head checked
+so a rule that changes after the checkout is not seen until the next run. When a
+workflow checks out a fork, that comparison looks at the fork's branch: the run
+still uses the event's base commit, but a rule added to the base branch after it
+is not noticed, a limit the default checkout does not have. With the head checked
 out instead of GitHub's merge, the event's base commit can be older than the base
 branch the head was last merged with, and changes of the base branch then count as
 the pull request's; use the default merge checkout. An explicit `base` or
