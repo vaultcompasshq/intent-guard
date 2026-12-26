@@ -16,9 +16,10 @@ There is no `version` input in that example because the default is the version
 the action shipped with, so the tag you pin the action to is the version that
 judges the pull request.
 
-It decides both refs from the event: `--base refs/remotes/origin/$GITHUB_BASE_REF` for the
-paths it judges, and `--trust-base` for where the contract, the config and the
-contracts archive are read from. A workflow that forgets `--trust-base` reads
+It decides both bases from the event, as one commit id: `--base` for the paths it
+judges, and `--trust-base` for where the contract, the config and the contracts
+archive are read from. When one of those files has changed on the base branch
+since that commit, it exits 2 and asks for the pull request to be updated. A workflow that forgets `--trust-base` reads
 the rules out of the branch it is judging, so a pull request can widen its own
 contract in the commit being judged and the gate agrees. The action cannot
 forget. See the [README](../../README.md#github-action) for every input, and
@@ -31,7 +32,8 @@ Use these when the action does not fit: a self-hosted runner without registry
 access, a job that has to do something between the steps, or a repository that
 pins its own copy of the workflow. They are the manual alternative, not the
 starting point. Both pass `--base "refs/remotes/origin/$BASE_REF"` and
-`--trust-base "refs/remotes/origin/$BASE_REF"`, the same pair the action builds, and both
+`--trust-base "refs/remotes/origin/$BASE_REF"`, the base branch as it is when the job
+runs (the action passes a commit id instead), and both
 pin an exact released version rather than `@latest`. Keep both flags in any
 copy that runs on a pull request. When `check` is given `--base` without
 `--trust-base` and the change edits the contract, `config.yaml` or the

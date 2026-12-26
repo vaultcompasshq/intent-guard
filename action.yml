@@ -67,7 +67,9 @@ inputs:
       than one ref are refused, exit 2.
 
       Left at the default, this is decided by the event: on a `pull_request`
-      event the action passes `refs/remotes/origin/$GITHUB_BASE_REF`. On any other event
+      event the action passes the base commit as a full commit id: the commit
+      GitHub merged the pull request onto when that merge is checked out,
+      otherwise the base commit the event names. On any other event
       there is nothing to decide it, so `base` or `paths` has to be set and the
       action refuses the run otherwise. That refusal is deliberate: the gate
       PASSES on an empty path set (there is nothing to judge), so a push run
@@ -98,8 +100,10 @@ inputs:
       head-side change to any of them is reported as a proposal and ignored.
 
       Left at the default, this is decided by the event: on a `pull_request`
-      event the action passes `refs/remotes/origin/$GITHUB_BASE_REF`, and on
-      any other event it passes nothing and behaviour is unchanged. Set it to a
+      event the action passes the same base commit as for `base`. When the
+      contract, `config.yaml` or the contracts archive on the base branch has
+      changed since that commit, the run is exit 2 until the pull request is
+      updated from the base branch. On any other event it passes nothing. Set it to a
       full ref name or a full commit id to point pull-request mode at a
       different base; the names refused for `base` are refused here too.
 
@@ -659,6 +663,10 @@ runs:
         # spelling as the validate step above, which reads the same value for
         # the same event.
         GITHUB_BASE_REF: ${{ github.base_ref }}
+        IG_EVENT_NAME: ${{ github.event_name }}
+        IG_EVENT_SHA: ${{ github.sha }}
+        IG_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        IG_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
         # NOT `set -euo pipefail`. GitHub invokes a composite bash step as
         # `bash --noprofile --norc -eo pipefail {0}`, so errexit is ALREADY ON
@@ -682,47 +690,6 @@ runs:
         # relative one did.
         ARGS=(check --project "${ROOT}/${IG_PROJECT}")
 
-        # --base decides which paths are judged. GITHUB_BASE_REF is set by
-        # GitHub on, and only on, a pull_request event, which is exactly the
-        # run where the tree being judged was written by someone who is not
-        # yet trusted, so the event decides the default and no workflow has to
-        # remember to.
-        #
-        # The full ref name: GITHUB_BASE_REF is a branch NAME ("main"), and
-        # after actions/checkout only the remote-tracking ref exists locally.
-        # refs/remotes/origin/main is that ref and nothing else, whatever
-        # other refs the checkout has.
-        if [[ -n "${IG_BASE}" ]]; then
-          ARGS+=(--base "${IG_BASE}")
-        elif [[ -n "${GITHUB_BASE_REF:-}" ]]; then
-          ARGS+=(--base "refs/remotes/origin/${GITHUB_BASE_REF}")
-        fi
-
-        # --trust-base decides WHERE THE RULES COME FROM, which is a different
-        # question from which paths are judged, so it is built separately even
-        # though both usually resolve to the same ref.
-        #
-        # There is no opt-out branch here on purpose: an explicit ref
-        # REDIRECTS pull-request mode, it never disables it, and the validate
-        # step refuses `off` before this line is reached.
-        if [[ -n "${IG_TRUST_BASE}" ]]; then
-          ARGS+=(--trust-base "${IG_TRUST_BASE}")
-        elif [[ -n "${GITHUB_BASE_REF:-}" ]]; then
-          ARGS+=(--trust-base "refs/remotes/origin/${GITHUB_BASE_REF}")
-        else
-          # Reached only when the validate step was satisfied by `base` or
-          # `paths` off a pull request. Those decide which paths are judged and
-          # say nothing about where the rules come from, so this run reads the
-          # contract, config.yaml and the contracts archive out of the very
-          # tree it is judging. That is a warning rather than a refusal because
-          # a push run on a protected branch is a legitimate place to be, but
-          # merge_group and pull_request_review are not: both carry a base ref
-          # in the event payload that GITHUB_BASE_REF does not expose, and a
-          # caller who lands here on one of them wanted a trust base and did
-          # not get one.
-          printf '::warning::intent-guard: this run has no trust base, so the contract, config.yaml and the contracts archive are read from the tree being judged. The `base` input decides which paths are judged, never where the rules come from. On a merge_group or pull_request_review event, set the `trust-base` input to the base ref.\n'
-        fi
-
         # The same walk json-output gets below, for the project: with a trust
         # base, a link the pull request committed would pick whose contract is
         # read. The CLI refuses it too; this holds for every `version`.
@@ -745,6 +712,133 @@ runs:
               exit 1
             fi
           done
+        fi
+
+        # On a pull request both flags default to the base commit, by id and
+        # never by name: a name is looked up in the checkout, and an id is the
+        # same commit wherever it is read. GITHUB_BASE_REF is set by GitHub on,
+        # and only on, a pull_request event, which is exactly the run where the
+        # tree being judged was written by someone who is not yet trusted, so
+        # the event decides the default and no workflow has to remember to.
+        BASE_COMMIT=""
+        if [[ -n "${GITHUB_BASE_REF:-}" ]] && [[ -z "${IG_BASE}" || -z "${IG_TRUST_BASE}" ]]; then
+          could_not_run() {
+            printf '::error::intent-guard could not run (exit 2): %s Nothing was checked.\n' "$1"
+            echo "exit_code=2" >> "${GITHUB_OUTPUT}"
+            echo "result_file=" >> "${GITHUB_OUTPUT}"
+            echo "skip_reason=" >> "${GITHUB_OUTPUT}"
+            exit 2
+          }
+          if ! PROJECT_DIR="$(cd "${ROOT}/${IG_PROJECT}" && pwd -P)"; then
+            could_not_run 'the `project` input does not name a directory in the checkout.'
+          fi
+          base_git() {
+            GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/intent-guard-no-grafts \
+              git -C "${PROJECT_DIR}" -c safe.bareRepository=explicit -c core.useReplaceRefs=false -c core.commitGraph=false -c diff.relative=false "$@"
+          }
+          # Git takes a directory holding HEAD, objects and refs, or HEAD and a
+          # commondir file, for a repository, and a pull request can commit
+          # those. The setting above stops that from git 2.38; this does on any
+          # version. The same rule as refuseCommittedRepository in the CLI.
+          LOOK="${PROJECT_DIR}"
+          while [[ ! -e "${LOOK}/.git" ]]; do
+            if [[ -e "${LOOK}/HEAD" || -L "${LOOK}/HEAD" ]] &&
+              [[ -e "${LOOK}/refs" || -L "${LOOK}/refs" || -e "${LOOK}/commondir" || -L "${LOOK}/commondir" || -n "${GIT_COMMON_DIR:-}" ]]; then
+              could_not_run 'a directory on the project path holds HEAD and refs (or commondir), so git can read it as a repository of its own. Remove those files.'
+            fi
+            if [[ "${LOOK}" == "/" ]]; then break; fi
+            LOOK="$(dirname "${LOOK}")"
+          done
+          if [[ ! "${IG_PR_BASE_SHA}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+            could_not_run 'the event names a base branch and no base commit. Pass the base in the base and trust-base inputs.'
+          fi
+          BASE_COMMIT="${IG_PR_BASE_SHA}"
+          BASE_FROM='the base commit in the pull request event'
+          # The commit GitHub merged this pull request onto, when its merge is
+          # what is checked out. Only then: a head commit can be a merge too,
+          # and its parents are the author's choice.
+          if [[ "${IG_EVENT_NAME}" == "pull_request" ]]; then
+            if ! HEAD_LINE="$(base_git rev-list --parents --max-count=1 HEAD --)"; then
+              could_not_run 'git could not read the checked-out commit.'
+            fi
+            read -r -a HEAD_IDS <<< "${HEAD_LINE}"
+            if (( ${#HEAD_IDS[@]} == 3 )) && [[ "${HEAD_IDS[0]}" == "${IG_EVENT_SHA}" && "${HEAD_IDS[2]}" == "${IG_PR_HEAD_SHA}" ]]; then
+              BASE_COMMIT="${HEAD_IDS[1]}"
+              BASE_FROM='the commit GitHub merged this pull request onto'
+            fi
+          fi
+          if ! base_git cat-file -e "${BASE_COMMIT}^{commit}" 2>/dev/null; then
+            could_not_run "the base commit ${BASE_COMMIT} is not in the checkout. Set fetch-depth: 0 on actions/checkout."
+          fi
+          # The base branch may have moved on since. When its rules did too, a
+          # run by the older ones is not the answer the branch now wants. A ref
+          # can only stop the run here, never choose what it reads. An explicit
+          # trust-base input names the rules itself, so there is nothing to
+          # compare.
+          if [[ -z "${IG_TRUST_BASE}" ]]; then
+            BASE_REF_NAME="refs/remotes/origin/${GITHUB_BASE_REF}"
+            if ! BASE_REFS="$(base_git for-each-ref --format='%(objectname) %(refname)' "${BASE_REF_NAME}")"; then
+              could_not_run 'git could not list the refs of the checkout.'
+            fi
+            TIP_SEEN=0
+            while read -r -a TIP; do
+              if [[ "${TIP[1]:-}" != "${BASE_REF_NAME}" ]]; then continue; fi
+              TIP_SEEN=1
+              if [[ "${TIP[0]}" == "${BASE_COMMIT}" ]]; then continue; fi
+              # Every control file the CLI reads from the trust base, relative
+              # to the project. "are the ones the Action compares with the base
+              # branch" in packages/skill/tests/pull-request-change.test.ts
+              # fails when the CLI reads one that is not here.
+              if ! RULES="$(base_git diff-tree -r --no-renames --ignore-submodules=none --name-only "${BASE_COMMIT}" "${TIP[0]}" -- \
+                ':(literal).intent-guard/intent-contract.yaml' \
+                ':(literal).conductor/intent-contract.yaml' \
+                ':(literal).intent-guard/config.yaml' \
+                ':(literal).conductor/config.yaml' \
+                ':(literal).intent-guard/contracts' \
+                ':(literal).conductor/contracts')"; then
+                could_not_run 'git could not compare the base commit with the base branch.'
+              fi
+              if [[ -n "${RULES}" ]]; then
+                could_not_run "the contract, config.yaml or the contracts archive on ${GITHUB_BASE_REF} has changed since this pull request was last merged with it. Update this branch from ${GITHUB_BASE_REF} and push."
+              fi
+            done <<< "${BASE_REFS}"
+            if (( TIP_SEEN == 0 )); then
+              could_not_run "the base branch ${GITHUB_BASE_REF} is not in the checkout, so whether its rules have changed is not known. Set fetch-depth: 0 on actions/checkout."
+            fi
+          fi
+          printf 'intent-guard: base branch %s, read at commit %s (%s)\n' "${GITHUB_BASE_REF}" "${BASE_COMMIT}" "${BASE_FROM}"
+        fi
+
+        # --base decides which paths are judged.
+        if [[ -n "${IG_BASE}" ]]; then
+          ARGS+=(--base "${IG_BASE}")
+        elif [[ -n "${BASE_COMMIT}" ]]; then
+          ARGS+=(--base "${BASE_COMMIT}")
+        fi
+
+        # --trust-base decides WHERE THE RULES COME FROM, which is a different
+        # question from which paths are judged, so it is built separately even
+        # though both are usually the same commit.
+        #
+        # There is no opt-out branch here on purpose: an explicit ref
+        # REDIRECTS pull-request mode, it never disables it, and the validate
+        # step refuses `off` before this line is reached.
+        if [[ -n "${IG_TRUST_BASE}" ]]; then
+          ARGS+=(--trust-base "${IG_TRUST_BASE}")
+        elif [[ -n "${BASE_COMMIT}" ]]; then
+          ARGS+=(--trust-base "${BASE_COMMIT}")
+        else
+          # Reached only when the validate step was satisfied by `base` or
+          # `paths` off a pull request. Those decide which paths are judged and
+          # say nothing about where the rules come from, so this run reads the
+          # contract, config.yaml and the contracts archive out of the very
+          # tree it is judging. That is a warning rather than a refusal because
+          # a push run on a protected branch is a legitimate place to be, but
+          # merge_group and pull_request_review are not: both carry a base ref
+          # in the event payload that GITHUB_BASE_REF does not expose, and a
+          # caller who lands here on one of them wanted a trust base and did
+          # not get one.
+          printf '::warning::intent-guard: this run has no trust base, so the contract, config.yaml and the contracts archive are read from the tree being judged. The `base` input decides which paths are judged, never where the rules come from. On a merge_group or pull_request_review event, set the `trust-base` input to the base ref.\n'
         fi
 
         # Passed as the one comma-separated value intent-guard's own --paths

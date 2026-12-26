@@ -836,6 +836,29 @@ protected_paths carries a wildcard glob ending in '/'" in
 when a frozen contract carries a wildcard glob ending in '/', and says it
 protects nothing" in `packages/core/tests/gate-budget.test.ts`.
 
+## On a pull request the Action passes the base commit, by id
+
+When the `base` or the `trust-base` input is empty on a pull request, the run step
+(`action.yml#runs.steps.run`) fills it with a full commit id. On `pull_request`
+with GitHub's own merge checked out (HEAD is `github.sha`, two parents, the second
+the pull request's head) it is the first parent; otherwise it is the event's base
+commit. A ref in the checkout never chooses it:
+`refs/remotes/origin/<base branch>` is only compared with it. It has to be in the
+checkout, and a contract, `config.yaml` or contracts archive that differs there,
+under `.intent-guard/` or `.conductor/` of the project, is exit 2. The step runs
+git only after the `project` input has passed the check for links and nested
+repositories, and refuses a directory laid out as a repository without a `.git`,
+as the CLI does. An explicit input is passed as it is, and the comparison is
+skipped when `trust-base` is one. Other events are unchanged.
+
+Pinned by `examples/validate-action.test.ts` (describe block "action.yml: the base
+commit of a pull request"). The list of files compared is held to what the
+commands read from the base by "are the ones the Action compares with the base
+branch" in `packages/skill/tests/pull-request-change.test.ts`.
+
+Known limit: the files are compared with the base branch as the checkout has it,
+so a rule that changes after the checkout is not seen until the next run.
+
 ## The shipped Actions samples read the rules from the base
 
 Both `integrations/github-actions/*.yml.sample` files pass `--base

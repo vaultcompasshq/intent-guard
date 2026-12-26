@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -411,6 +411,45 @@ describe("a control file at the base that is not a regular file", { timeout: TIM
       }
     }
     expect(run(dir, "check", [...BOTH, "--previous-contract", "none"]).code).toBe(0);
+  });
+});
+
+describe("the control files read from the trust base", { timeout: TIMEOUT }, () => {
+  it("are the ones the Action compares with the base branch", () => {
+    // What the commands ask git for, at a base that has none of them, so that
+    // every place a file could be is tried.
+    const dir = initRepo();
+    writeAt(dir, "a.txt", "a\n");
+    const base = commitAll(dir);
+    writeAt(dir, CONTRACT, contract());
+    commitAll(dir);
+    const bin = tmpDir();
+    const log = join(bin, "log");
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    writeFileSync(
+      join(bin, "git"),
+      `#!/bin/sh\nfor arg in "$@"; do printf '%s\\0' "$arg"; done >> "${log}"\necho >> "${log}"\nexec "${real}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    const previous = ["--previous-contract", "ic-1"];
+    for (const command of ["check", "report"]) run(dir, command, ["--base", base, "--trust-base", base, ...previous], env);
+    run(dir, "drift", ["--trust-base", base], env);
+
+    const read = new Set<string>();
+    for (const call of readFileSync(log, "utf8").split("\n")) {
+      const args = call.split("\0").slice(0, -1);
+      // Listed by path, or named as <commit>:<path>.
+      const at = args.indexOf(base);
+      if (args.includes("ls-tree") && at !== -1) for (const path of args.slice(at + 1)) if (path !== "--") read.add(path);
+      for (const arg of args) if (arg.startsWith(`${base}:`)) read.add(arg.slice(base.length + 1));
+    }
+    const compared = [...readFileSync(join(ROOT, "action.yml"), "utf8").matchAll(/':\(literal\)([^']+)'/g)].map((m) => m[1]);
+    const covers = (listed: string, path: string): boolean => path === listed || path.startsWith(`${listed}/`);
+    const paths = [...read].map((path) => path.replace(/^\.\//, ""));
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths.filter((path) => !compared.some((listed) => covers(listed, path)))).toEqual([]);
+    expect(compared.filter((listed) => !paths.some((path) => covers(listed, path)))).toEqual([]);
   });
 });
 

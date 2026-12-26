@@ -21,9 +21,10 @@
 // from the step's own `working-directory`.
 
 import { afterAll, describe, expect, it } from "vitest";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -114,6 +115,8 @@ interface Context {
   runnerTemp: string;
   workspace: string;
   stepOutputs: Record<string, Record<string, string>>;
+  /** What the event says, by the name an expression reads it under. */
+  github: Record<string, string>;
 }
 
 /**
@@ -142,11 +145,20 @@ function evaluateExpression(template: string, context: Context, baseRef = ""): s
     // than read off `context`, because the same harness is reused across
     // both a pull_request and a push run of the same step.
     if (expression === "github.base_ref") return baseRef;
+    if (EVENT_VALUES.has(expression)) return context.github[expression] ?? "";
     const output = /^steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_]+)$/.exec(expression);
     if (output) return context.stepOutputs[output[1]]?.[output[2]] ?? "";
     throw new Error(`the harness cannot evaluate the expression ${expression}`);
   });
 }
+
+/** The event values the run step reads to find the base commit. */
+const EVENT_VALUES = new Set([
+  "github.event_name",
+  "github.sha",
+  "github.event.pull_request.head.sha",
+  "github.event.pull_request.base.sha",
+]);
 
 /** The step's declared env, with the runner's expansion applied. */
 function envForStep(id: string, context: Context, baseRef = ""): Record<string, string> {
@@ -366,6 +378,7 @@ function makeHarness(overrides: Record<string, string> = {}, npmVersion = "10.9.
     runnerTemp,
     workspace,
     stepOutputs: {},
+    github: {},
   };
 
   const npmRecord = join(dir, "npm-record.bin");
@@ -458,12 +471,59 @@ interface GateRun extends StepResult {
   harness: Harness;
 }
 
+const git = (cwd: string, ...args: string[]): string =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+    cwd,
+    encoding: "utf8",
+    stdio: "pipe",
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
+  }).trim();
+
+function commitFile(harness: Harness, file: string, body: string): string {
+  mkdirSync(dirname(join(harness.workspace, file)), { recursive: true });
+  writeFileSync(join(harness.workspace, file), body, "utf8");
+  git(harness.workspace, "add", "-f", file);
+  git(harness.workspace, "commit", "-q", "-m", "commit");
+  return git(harness.workspace, "rev-parse", "HEAD");
+}
+
+interface Pull {
+  base: string;
+  head: string;
+  merge: string;
+}
+
+/**
+ * main at `base`, a pull request at `head`, and GitHub's merge of the two
+ * checked out, the way actions/checkout leaves it, with the event to match.
+ */
+function checkoutPullRequest(harness: Harness, baseFiles: Record<string, string> = {}): Pull {
+  const ws = harness.workspace;
+  git(ws, "init", "-q", "-b", "main");
+  let base = commitFile(harness, "a.txt", "base\n");
+  for (const [file, body] of Object.entries(baseFiles)) base = commitFile(harness, file, body);
+  git(ws, "checkout", "-q", "-b", "feature");
+  const head = commitFile(harness, "b.txt", "head\n");
+  git(ws, "checkout", "-q", "--detach", base);
+  git(ws, "merge", "-q", "--no-ff", "-m", "merge", head);
+  const merge = git(ws, "rev-parse", "HEAD");
+  git(ws, "update-ref", "refs/remotes/origin/main", base);
+  harness.context.github = {
+    "github.event_name": "pull_request",
+    "github.sha": merge,
+    "github.event.pull_request.head.sha": head,
+    "github.event.pull_request.base.sha": base,
+  };
+  return { base, head, merge };
+}
+
 function runGate(
   harness: Harness,
   event: Record<string, string> = PULL_REQUEST_EVENT,
   extra: Record<string, string> = {},
   script: string = runScript,
 ): GateRun {
+  if (event.GITHUB_BASE_REF && !existsSync(join(harness.workspace, ".git"))) checkoutPullRequest(harness);
   const result = execScript(script, {
     cwd: cwdForStep("run", harness.context),
     env: {
@@ -538,6 +598,8 @@ const AMBIENT = new Set([
   "HOME",
   "IFS",
   "BASH_REMATCH",
+  // git's own, read only to see whether the workflow set it.
+  "GIT_COMMON_DIR",
   // Set by bash after every pipeline, like BASH_REMATCH after a match: the
   // run step reads the gate's own status out of it in text mode.
   "PIPESTATUS",
@@ -547,7 +609,7 @@ function referencedVariables(script: string): string[] {
   const referenced = new Set<string>();
   for (const match of script.matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)) referenced.add(match[1]);
   const assigned = new Set<string>();
-  for (const match of script.matchAll(/^[ \t]*(?:local[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=/gm)) {
+  for (const match of script.matchAll(/^[ \t]*(?:local[ \t]+|if ! )?([A-Za-z_][A-Za-z0-9_]*)=/gm)) {
     assigned.add(match[1]);
   }
   for (const match of script.matchAll(/\bfor[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+in\b/g)) {
@@ -765,22 +827,22 @@ describe("action.yml installs the gate from outside the tree it judges", () => {
 
 describe("action.yml runs the installed binary and nothing else", () => {
   it("calls the gate by absolute path, with an absolute project root", () => {
-    // The full ref name: GITHUB_BASE_REF is a branch NAME, and after
-    // actions/checkout only the remote-tracking ref exists locally. The full
-    // name is that ref and nothing else, whatever other refs the checkout has.
+    // Both flags get the base commit, by id. Which commit that is, is in "the
+    // base commit of a pull request" below.
     //
     // --project absolute because this step runs from the runner temp: a
     // relative root would resolve against that instead of the checkout.
     const run = runAction();
+    const base = git(run.harness.workspace, "rev-parse", "refs/remotes/origin/main");
     expect(run.status).toBe(0);
     expect(run.argv).toEqual([
       "check",
       "--project",
       `${run.harness.workspace}/.`,
       "--base",
-      "refs/remotes/origin/main",
+      base,
       "--trust-base",
-      "refs/remotes/origin/main",
+      base,
     ]);
     expect(run.harness.gateBin).toBe(
       join(run.harness.runnerTemp, "intent-guard-action/bin/intent-guard"),
@@ -915,7 +977,6 @@ describe("action.yml runs the installed binary and nothing else", () => {
       expect(run.argv).toEqual([]);
     }
     const plain = makeHarness({ project: "app" });
-    mkdirSync(join(plain.workspace, ".git"));
     mkdirSync(join(plain.workspace, "app"));
     runInstall(plain);
     expect(runGate(plain).argv).toContain("--trust-base");
@@ -978,6 +1039,156 @@ describe("action.yml runs the installed binary and nothing else", () => {
     expect(runAction({ "trust-base": "origin/release" }, PUSH_EVENT).stdout).not.toMatch(
       /::warning::/,
     );
+  });
+});
+
+// Real checkouts: what the step passes, and when it stops instead.
+describe("action.yml: the base commit of a pull request", () => {
+  const TIP = "refs/remotes/origin/main";
+  const BASE_SHA = "github.event.pull_request.base.sha";
+
+  function pull(inputs: Record<string, string> = {}, files: Record<string, string> = {}): Pull & { harness: Harness } {
+    const harness = makeHarness(inputs);
+    return { harness, ...checkoutPullRequest(harness, files) };
+  }
+
+  /** A newer commit on the base branch, touching one file. */
+  function moveBase(p: Pull & { harness: Harness }, file: string): void {
+    const ws = p.harness.workspace;
+    git(ws, "checkout", "-q", "--detach", p.base);
+    git(ws, "update-ref", TIP, commitFile(p.harness, file, "newer\n"));
+    git(ws, "checkout", "-q", "--detach", p.merge);
+  }
+
+  const passed = (id: string, project = "."): ((run: GateRun) => void) => (run) =>
+    expect(run.argv).toEqual([
+      "check", "--project", `${run.harness.workspace}/${project}`, "--base", id, "--trust-base", id,
+    ]);
+
+  function expectStopped(run: GateRun, says: string): void {
+    expect(run.stdout).toContain(says);
+    expect(run.argv).toEqual([]);
+    expect(run.outputs).toContain("exit_code=2\n");
+    expect(run.status).toBe(2);
+  }
+
+  const emptyCommit = (p: { harness: Harness }, tree: string, ...parents: string[]): string =>
+    git(p.harness.workspace, "commit-tree", "-m", "made", ...parents.flatMap((id) => ["-p", id]), `${tree}^{tree}`);
+
+  it("is the first parent of GitHub's merge, not the older commit the event names", () => {
+    const p = pull();
+    p.harness.context.github[BASE_SHA] = emptyCommit(p, p.base);
+    const run = runGate(p.harness);
+    passed(p.base)(run);
+    expect(run.stdout).toContain(`base branch main, read at commit ${p.base}`);
+  });
+
+  it("is the event's for a head checkout, even a head that is itself a merge", () => {
+    const p = pull();
+    git(p.harness.workspace, "checkout", "-q", "--detach", p.head);
+    passed(p.base)(runGate(p.harness));
+    // This merge is the author's own, so its first parent is not used.
+    const q = pull();
+    const own = emptyCommit(q, q.merge, emptyCommit(q, q.base), q.head);
+    git(q.harness.workspace, "checkout", "-q", "--detach", own);
+    passed(q.base)(runGate(q.harness));
+  });
+
+  it("is the event's on any event but pull_request", () => {
+    const p = pull();
+    const other = emptyCommit(p, p.base);
+    p.harness.context.github["github.event_name"] = "pull_request_target";
+    p.harness.context.github[BASE_SHA] = other;
+    passed(other)(runGate(p.harness));
+  });
+
+  it("stays when the base branch moved on and the rules there are the same", () => {
+    // The second is another project's rules, not this one's.
+    for (const file of ["c.txt", ".intent-guard/config.yaml"]) {
+      const p = pull({ project: "app" }, { "app/x.txt": "x\n" });
+      moveBase(p, file);
+      passed(p.base, "app")(runGate(p.harness));
+    }
+  });
+
+  it("stops the run when a control file on the base branch has changed since", () => {
+    for (const dir of [".intent-guard", ".conductor"]) {
+      for (const file of ["intent-contract.yaml", "config.yaml", "contracts/ic-1.yaml"]) {
+        for (const project of [".", "app"]) {
+          const p = pull({ project }, { "app/x.txt": "x\n" });
+          moveBase(p, join(project, dir, file));
+          expectStopped(runGate(p.harness), "Update this branch from main and push");
+        }
+      }
+    }
+  }, 120_000);
+
+  it("does not change with a planted tag or branch", () => {
+    const p = pull();
+    for (const ref of ["tags/origin/main", "heads/origin/main", "tags/main", "tags/HEAD", "heads/HEAD"]) {
+      git(p.harness.workspace, "update-ref", `refs/${ref}`, p.head);
+    }
+    passed(p.base)(runGate(p.harness));
+  });
+
+  it("stops the run when it is not in the checkout, or the event names none", () => {
+    for (const [id, says] of [["a".repeat(40), "fetch-depth: 0"], ["", "no base commit"], ["main", "no base commit"]]) {
+      const p = pull();
+      git(p.harness.workspace, "checkout", "-q", "--detach", p.head);
+      p.harness.context.github[BASE_SHA] = id;
+      expectStopped(runGate(p.harness), says);
+    }
+  });
+
+  it("stops the run when the base branch is not in the checkout", () => {
+    const p = pull();
+    git(p.harness.workspace, "update-ref", "-d", TIP);
+    expectStopped(runGate(p.harness), "the base branch main is not in the checkout");
+  });
+
+  it("stops the run when the project is a repository made of committed files", () => {
+    const bare = join(tempDir(), "bare");
+    git(tmpdir(), "init", "-q", "--bare", bare);
+    for (const names of [["HEAD", "objects", "refs"], ["HEAD", "commondir"], ["HEAD", "link"]]) {
+      const p = pull({ project: "app" }, { "app/sub/x.txt": "x\n" });
+      const app = join(p.harness.workspace, "app");
+      for (const name of names) {
+        if (name === "commondir") writeFileSync(join(app, name), "../common\n", "utf8");
+        else if (name === "link") symlinkSync("nowhere", join(app, "refs"));
+        else cpSync(join(bare, name), join(app, name), { recursive: true });
+      }
+      expectStopped(runGate(p.harness), "holds HEAD and refs (or commondir)");
+    }
+  });
+
+  it("gives way to an explicit input, which is passed as it is", () => {
+    // Both given: nothing is looked up, so nothing the event lacks matters.
+    const both = pull({ base: "refs/heads/feature", "trust-base": "refs/remotes/origin/release" });
+    both.harness.context.github[BASE_SHA] = "";
+    expect(runGate(both.harness).argv.slice(3)).toEqual([
+      "--base", "refs/heads/feature", "--trust-base", "refs/remotes/origin/release",
+    ]);
+    // One given: the other is still the commit. The rules on the base branch
+    // matter only when they are the ones used.
+    const trust = pull({ "trust-base": "refs/remotes/origin/release" });
+    moveBase(trust, ".intent-guard/config.yaml");
+    expect(runGate(trust.harness).argv.slice(3)).toEqual([
+      "--base", trust.base, "--trust-base", "refs/remotes/origin/release",
+    ]);
+    const base = pull({ base: "refs/heads/feature" });
+    expect(runGate(base.harness).argv.slice(3)).toEqual(["--base", "refs/heads/feature", "--trust-base", base.base]);
+    const moved = pull({ base: "refs/heads/feature" });
+    moveBase(moved, ".intent-guard/config.yaml");
+    expectStopped(runGate(moved.harness), "Update this branch from main and push");
+  });
+
+  it("is one the real gate judges the change against", () => {
+    const p = pull({ "require-frozen": "false" }, { ".intent-guard/config.yaml": "{}\n" });
+    const gate = join(ROOT, "packages/cli/dist/intent-guard.js");
+    writeFileSync(p.harness.gateBin, `#!/bin/sh\nexec "${process.execPath}" "${gate}" "$@"\n`, { mode: 0o755 });
+    const run = runGate(p.harness);
+    expect(run.stdout + run.stderr).toContain(`control inputs from: ${p.base}`);
+    expect(run.outputs).toContain("exit_code=0\n");
   });
 });
 
