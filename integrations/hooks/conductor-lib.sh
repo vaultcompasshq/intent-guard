@@ -336,6 +336,57 @@ intent_guard_collect() {
 # check blocks on it every time. The agent can always clear it, because
 # "git add" moves the file to the --staged channel.
 
+# Why the gate cannot judge a path by its name, in INTENT_GUARD_NAME_REASON, or a
+# non-zero return when it can. The gate compares paths as text and exits 2 on a
+# name that is not valid UTF-8, which on its own is could-not-run and blocks
+# only once. A name is something the agent can change, so the hook finds it
+# first and it blocks every time. Every reason here starts "its name ", which is
+# how the Stop check knows one.
+#
+# U+FFFD (EF BF BD) is what a bad name reads as once it is an argument.
+INTENT_GUARD_NAMES_OK=0
+intent_guard_name_reason() {
+  local LC_ALL=C
+  local path="$1"
+  INTENT_GUARD_NAME_REASON=""
+  if [[ "$INTENT_GUARD_NAMES_OK" -eq 1 || "$path" != *[$'\200'-$'\377']* ]]; then
+    return 1
+  fi
+  if [[ "$path" == *$'\357\277\275'* ]]; then
+    INTENT_GUARD_NAME_REASON="its name holds U+FFFD, which stands for bytes that are not text, so it cannot be told apart from another path"
+  elif ! command -v iconv >/dev/null 2>&1; then
+    INTENT_GUARD_NAME_REASON="its name has non-ASCII characters, and there is no iconv on PATH to check that they are valid UTF-8"
+  elif [[ "$path" == *[$'\365'-$'\377']* || "$path" == *$'\364'[$'\220'-$'\277']* ]] ||
+    ! printf '%s' "$path" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; then
+    # The first two are past U+10FFFF, which some iconv accept.
+    INTENT_GUARD_NAME_REASON="its name is not valid UTF-8, so it cannot be told apart from another path"
+  fi
+  [[ -n "$INTENT_GUARD_NAME_REASON" ]]
+}
+
+# True when no name in a NUL-separated list can have such a reason, from one
+# look at the whole file. False says only that each name has to be looked at.
+intent_guard_names_ok() {
+  local found=0
+  iconv -f UTF-8 -t UTF-8 <"$1" >/dev/null 2>&1 || return 1
+  LC_ALL=C grep -q -e $'\357\277\275' -e $'[\364-\377]' "$1" 2>/dev/null || found=$?
+  [[ "$found" -eq 1 ]]
+}
+
+# True when a NUL-separated list has a name with such a reason.
+intent_guard_list_has_bad_name() {
+  local path
+  if intent_guard_names_ok "$1"; then
+    return 1
+  fi
+  while IFS= read -r -d '' path; do
+    if intent_guard_name_reason "$path"; then
+      return 0
+    fi
+  done <"$1"
+  return 1
+}
+
 # Why a path cannot go into --paths, printed, or a non-zero return when it can.
 #
 # Classified under LC_ALL=C, byte by byte. In a Shift-JIS locale bash reads the
@@ -355,10 +406,9 @@ intent_guard_path_reason() {
     INTENT_GUARD_PATH_REASON='it contains a comma, and --paths is comma-separated'
   elif [[ "$path" == *\\* ]]; then
     INTENT_GUARD_PATH_REASON='it contains a backslash, which intent-guard-check refuses in --paths'
-  elif [[ "$path" == *[!\ -~]* ]] && command -v iconv >/dev/null 2>&1 &&
-    ! printf '%s' "$path" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; then
-    # Without iconv the gate still refuses such a name, as could-not-run.
-    INTENT_GUARD_PATH_REASON='its name is not valid UTF-8, so it cannot be told apart from another path; rename it'
+  fi
+  if intent_guard_name_reason "$path"; then
+    INTENT_GUARD_PATH_REASON="$INTENT_GUARD_NAME_REASON"
   fi
   [[ -n "$INTENT_GUARD_PATH_REASON" ]]
 }
@@ -480,6 +530,11 @@ intent_guard_gate_args() {
   # through --paths (the empty-tree baseline). Read by the Stop check, because
   # there a path that cannot be passed is not one git add can move elsewhere.
   INTENT_GUARD_ALL_IN_PATHS=0
+  # 1 when a committed or staged path has a name the gate cannot judge. The
+  # gate's own --base and --staged would exit 2 and judge nothing, so every
+  # path goes through --paths instead: the bad ones are findings and the rest
+  # is still judged.
+  INTENT_GUARD_BAD_NAME=0
 
   if base="$(intent_guard_baseline_ref "$root")"; then
     :
@@ -536,7 +591,6 @@ intent_guard_gate_args() {
       return 1
     fi
   else
-    printf '%s\0' --base "$base" --staged >>"$args_out"
     # What --base and --staged will already carry, so it is not counted twice
     # against max_files. The same two listings the gate makes.
     for merge_base in $merge_bases; do
@@ -552,6 +606,16 @@ intent_guard_gate_args() {
     }; then
       rm -f "$candidates" "$covered"
       return 1
+    fi
+    if intent_guard_list_has_bad_name "$covered"; then
+      INTENT_GUARD_BAD_NAME=1
+      if ! { cat "$covered" >>"$candidates" && : >"$covered"; }; then
+        rm -f "$candidates" "$covered"
+        echo "Intent Guard: cannot list the changed paths; refusing to treat the change as empty." >&2
+        return 1
+      fi
+    else
+      printf '%s\0' --base "$base" --staged >>"$args_out"
     fi
   fi
 
@@ -573,13 +637,17 @@ intent_guard_gate_args() {
   fi
   rm -f "$candidates" "$covered"
 
+  if intent_guard_names_ok "$sorted_candidates"; then
+    INTENT_GUARD_NAMES_OK=1
+  fi
   intent_guard_classify_paths "$issues_out" "$passable" \
     < <(intent_guard_subtract_sorted "$sorted_candidates" "$sorted_covered")
+  INTENT_GUARD_NAMES_OK=0
   rm -f "$sorted_candidates" "$sorted_covered"
 
   if ((INTENT_GUARD_PASSABLE_BYTES > $(intent_guard_paths_budget))); then
     local kind="unstaged and untracked"
-    if [[ "$INTENT_GUARD_ALL_IN_PATHS" -eq 1 ]]; then
+    if [[ "$INTENT_GUARD_ALL_IN_PATHS" -eq 1 || "$INTENT_GUARD_BAD_NAME" -eq 1 ]]; then
       kind="changed"
     fi
     printf '%s\0%s\0' "" "the $INTENT_GUARD_PASSABLE_COUNT $kind paths ($INTENT_GUARD_PASSABLE_BYTES bytes) are too many to pass to the gate on the command line" >>"$issues_out"
