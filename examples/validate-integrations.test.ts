@@ -1433,9 +1433,13 @@ describe("stop hook path classification", () => {
     const locales = spawnSync("locale", ["-a"], { encoding: "utf8" }).stdout ?? "";
     const sjis = locales.split("\n").find((name) => /^ja_JP\.SJIS$/i.test(name));
     if (sjis === undefined) return; // the locale is not installed on this host
-    const result = issue("docs/\\225\\\\.txt", sjis);
+    // Valid UTF-8 (U+00C1), whose last byte and the backslash are one character
+    // in that locale.
+    const result = issue("docs/\\303\\201\\\\.txt", sjis);
     expect(result.code).toBe(0);
     expect(result.out).toContain("backslash");
+    // Not valid UTF-8, which staging the file would not clear.
+    expect(issue("docs/\\225\\\\.txt", sjis).out).toContain("not valid UTF-8");
   });
 
   it("passes an ordinary path", () => {
