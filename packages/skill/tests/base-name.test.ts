@@ -651,6 +651,50 @@ describe("every git call that reads the base, the head or the change is pinned",
   });
 });
 
+describe("both commands, both flags", { timeout: TIMEOUT }, () => {
+  it("an empty value is exit 2 in check and in report", async () => {
+    const f = make("--base");
+    for (const cli of ["check-cli.js", "report-cli.js"]) {
+      for (const flag of FLAGS) {
+        expectRefused(await run(cli, ["--project", f.dir, flag, ""]), "it is not a branch");
+      }
+    }
+  });
+
+  it("one name given to both flags is one commit, also when the ref moves in between", async () => {
+    const f = make("--base");
+    const { env, log } = wrapGit(
+      f.dir,
+      `"$REAL" "$@"; status=$?
+case "$*" in *main*) "$REAL" -C "$REPO" update-ref refs/heads/main ${f.first} ;; esac
+exit $status`,
+    );
+    const result = await run(
+      "report-cli.js",
+      ["--project", f.dir, "--base", "main", "--trust-base", "main", "--json"],
+      env,
+    );
+    expectUsed("--base", "main", result, "main");
+    // The rules are main's as well: it allows one file.
+    expect(result.stdout).toContain("budget allows 1");
+    expect(readFileSync(log, "utf8").split("\n").filter((call) => call.includes("main"))).toHaveLength(1);
+  });
+
+  it("a tree that cannot be read in the comparison with HEAD is exit 2", async () => {
+    for (const flag of FLAGS) {
+      const f = make(flag);
+      for (const commit of [f.main, f.head]) {
+        const { env } = wrapGit(
+          f.dir,
+          `case "$*" in *"${commit}^{tree}"*) exit 128 ;; esac
+exec "$REAL" "$@"`,
+        );
+        expectRefused(await judge(f.dir, flag, "main", env), "could not read the tree");
+      }
+    }
+  });
+});
+
 describe("the other readers of the trust base", { timeout: TIMEOUT }, () => {
   it("drift and an archived contract follow the same rule", async () => {
     const f = make("--trust-base");

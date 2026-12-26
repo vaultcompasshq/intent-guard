@@ -192,6 +192,63 @@ describe("the project directory of a pull-request run", { timeout: TIMEOUT }, ()
     expectRefused(run(dir, "check", ["--project", "app/deep", ...BOTH]), '"app" holds HEAD');
   });
 
+  it("is refused when its git directory is one git keeps for submodules", () => {
+    // The entry in the outer index is gone, so git names no superproject.
+    const inner = initRepo();
+    writeAt(inner, CONTRACT, contract());
+    commitAll(inner);
+    const dir = initRepo();
+    git(dir, ["-c", "protocol.file.allow=always", "submodule", "add", "-q", inner, "app"]);
+    git(dir, ["rm", "-q", "--cached", "app"]);
+    setBase(join(dir, "app"));
+    expect(git(join(dir, "app"), ["rev-parse", "--show-superproject-working-tree"])).toBe("");
+    expectRefused(run(dir, "check", ["--project", "app", ...BOTH]), "is a submodule");
+  });
+
+  it("is refused when git cannot say where it is", () => {
+    const dir = linked();
+    git(dir, ["checkout", "-q", "HEAD~1"]);
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    for (const question of ["--show-toplevel", "--absolute-git-dir", "--show-superproject-working-tree"]) {
+      const bin = tmpDir();
+      writeFileSync(
+        join(bin, "git"),
+        `#!/bin/sh\ncase " $* " in *" ${question} "*) exit 128 ;; esac\nexec "${real}" "$@"\n`,
+        { mode: 0o755 },
+      );
+      const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+      expectRefused(run(dir, "check", ["--project", "app", ...BOTH], env), "could not say which repository");
+    }
+  });
+
+  it("is accepted as a clone of its own inside another checkout", () => {
+    const outer = initRepo();
+    writeAt(outer, "README.md", "x\n");
+    commitAll(outer);
+    const dir = linked();
+    git(dir, ["checkout", "-q", "HEAD~1"]);
+    git(outer, ["clone", "-q", dir, "nested"]);
+    const nested = join(outer, "nested");
+    git(nested, ["update-ref", BASE, git(dir, ["rev-parse", BASE])]);
+    expect(run(nested, "check", ["--project", "app", ...BOTH]).code).toBe(1);
+  });
+
+  it("is named on stderr when it is below the top and PWD does not say how it was reached", () => {
+    const dir = linked();
+    git(dir, ["checkout", "-q", "HEAD~1"]);
+    const app = join(dir, "app");
+    const note = `intent-guard: judging the project directory ${JSON.stringify(app)}`;
+    const { PWD: _pwd, ...noPwd } = process.env;
+    const quiet = run(app, "check", [...BOTH, "--json"], { ...process.env, PWD: app });
+    expect(quiet.stderr).not.toContain("judging the project directory");
+    for (const env of [noPwd, { ...process.env, PWD: tmpdir() }]) {
+      const told = run(app, "check", [...BOTH, "--json"], env);
+      expect(told.stderr.split("\n").filter((line) => line.startsWith(note))).toHaveLength(1);
+      expect({ code: told.code, stdout: told.stdout }).toEqual({ code: quiet.code, stdout: quiet.stdout });
+      expect(run(dir, "check", ["--no-require-frozen", ...BOTH], env).stderr).not.toContain("judging the project");
+    }
+  });
+
   it("is accepted in a linked worktree inside a bare repository", () => {
     const dir = initRepo();
     writeAt(dir, CONTRACT, contract(PROTECTED));
@@ -354,6 +411,95 @@ describe("a control file at the base that is not a regular file", { timeout: TIM
       }
     }
     expect(run(dir, "check", [...BOTH, "--previous-contract", "none"]).code).toBe(0);
+  });
+});
+
+describe("a name the gate cannot judge blocks every stop", { timeout: TIMEOUT }, () => {
+  const REPLACEMENT = String.fromCodePoint(0xfffd);
+
+  /** A session in progress, with the real gate on PATH. */
+  function session(): { dir: string; stop: (env?: NodeJS.ProcessEnv) => Result; bin: string } {
+    const dir = initRepo();
+    writeAt(dir, CONTRACT, contract(PROTECTED));
+    commitAll(dir);
+    const bin = tmpDir();
+    const gate = join(DIST, "check-cli.js");
+    writeFileSync(
+      join(bin, "intent-guard-check"),
+      `#!/bin/sh\nexec "${process.execPath}" "${gate}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    exec("bash", [join(HOOKS, "conductor-session-start.sh")], dir, env, '{"source":"startup"}');
+    const stop = (extra: NodeJS.ProcessEnv = {}): Result =>
+      exec("bash", [join(HOOKS, "conductor-stop-check.sh")], dir, { ...env, ...extra }, '{"stop_hook_active":true}');
+    return { dir, stop, bin };
+  }
+
+  function stageBytes(dir: string, name: Buffer): void {
+    const blob = git(dir, ["hash-object", "-w", "--stdin"], "x\n");
+    const input = Buffer.concat([Buffer.from(`100644 ${blob}\t`), name, Buffer.from([0])]);
+    execFileSync("git", ["update-index", "-z", "--index-info"], { cwd: dir, input });
+  }
+
+  function expectBlocked(result: Result, says: RegExp): void {
+    expect({ code: result.code, stdout: result.stdout }).toEqual({ code: 2, stdout: "" });
+    expect(result.stderr).toMatch(says);
+    expect(result.stderr).toMatch(/[Rr]ename/);
+    expect(result.stderr).not.toContain("git add");
+  }
+
+  it("a staged and a committed name that is not valid UTF-8, with the other paths still judged", () => {
+    const { dir, stop } = session();
+    stageBytes(dir, Buffer.from([0x61, 0xf1, 0x62]));
+    expectBlocked(stop(), /not valid UTF-8/);
+    git(dir, ["commit", "-q", "-m", "name"]);
+    const committed = stop();
+    expectBlocked(committed, /not valid UTF-8/);
+    expect(committed.stderr).not.toContain("secrets/k");
+    writeAt(dir, "secrets/k", "x\n");
+    git(dir, ["add", "secrets/k"]);
+    const judged = stop();
+    expectBlocked(judged, /not valid UTF-8/);
+    expect(judged.stderr).toMatch(/BLOCKED[^]*secrets\/k/);
+  });
+
+  it("a name that holds U+FFFD itself, untracked, staged and committed", () => {
+    const { dir, stop } = session();
+    writeAt(dir, `docs/a${REPLACEMENT}`, "x\n");
+    expectBlocked(stop(), /U\+FFFD/);
+    git(dir, ["add", "-A"]);
+    expectBlocked(stop(), /U\+FFFD/);
+    commitAll(dir);
+    expectBlocked(stop(), /U\+FFFD/);
+  });
+
+  it("a non-ASCII name when there is no iconv to check it", () => {
+    const { dir, stop } = session();
+    const name = `docs/caf${String.fromCodePoint(0xe9)}`;
+    writeAt(dir, name, "x\n");
+    expect(stop().code).toBe(0);
+    // As on a machine without iconv, for the hook only.
+    const hidden = join(tmpDir(), "no-iconv.sh");
+    writeFileSync(
+      hidden,
+      'command() { if [[ "$*" == "-v iconv" ]]; then return 1; fi; builtin command "$@"; }\niconv() { return 127; }\n',
+    );
+    expectBlocked(stop({ BASH_ENV: hidden }), /iconv/);
+    git(dir, ["add", "-A"]);
+    expectBlocked(stop({ BASH_ENV: hidden }), /iconv/);
+  });
+
+  it("before the first commit too", () => {
+    const dir = initRepo();
+    writeAt(dir, CONTRACT, contract());
+    git(dir, ["add", "-A"]);
+    exec("bash", [join(HOOKS, "conductor-session-start.sh")], dir, process.env, '{"source":"startup"}');
+    stageBytes(dir, Buffer.from([0x61, 0xf1, 0x62]));
+    const { bin } = session();
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    const again = exec("bash", [join(HOOKS, "conductor-stop-check.sh")], dir, env, '{"stop_hook_active":true}');
+    expectBlocked(again, /not valid UTF-8/);
   });
 });
 
