@@ -395,8 +395,13 @@ describe("real repositories still work", { timeout: TIMEOUT }, () => {
     commitAll(outer, "outer");
     git(outer, ["-c", "protocol.file.allow=always", "submodule", "add", "-q", f.dir, "module"]);
     git(join(outer, "module"), ["checkout", "-q", "--detach", "origin/feature"]);
-    expect(judge(outer, "module/sub", f.base)).toBe(1);
-    expect(judge(join(outer, "module", "sub"), ".", f.base)).toBe(1);
+    // With --trust-base a submodule is refused for what it is, not for its files.
+    const inModule = (dir: string, project: string, flag: string): Result =>
+      run(dir, "check", ["--project", project, flag, f.base]);
+    for (const [dir, project] of [[outer, "module/sub"], [join(outer, "module", "sub"), "."]] as const) {
+      expect(inModule(dir, project, "--base").code).toBe(1);
+      expect(inModule(dir, project, "--trust-base").stderr).toContain("is a submodule");
+    }
   });
 
   it("files named HEAD, objects and refs at the checkout root, and either alone below it", () => {
