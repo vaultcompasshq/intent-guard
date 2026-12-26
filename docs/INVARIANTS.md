@@ -244,13 +244,10 @@ entries, so repository config cannot turn replace refs back on. It also names
 a graft file that cannot exist, so a commit's parents are the ones it records.
 It is passed as `env` at every `git` spawn in
 `packages/skill/src/changed-paths.ts`, `packages/skill/src/freeze-cli.ts`,
-`packages/core/src/base-ref.ts` and `packages/core/src/hook.ts`. The calls that
-read the base or list the change also pass `-c core.useReplaceRefs=false` and
-`-c core.commitGraph=false` (`packages/core/src/base-ref.ts#GIT_PINS`). A git older
-than 2.31 ignores `GIT_CONFIG_COUNT`. On git 2.31 or newer, replace refs are
-disabled for every git call the tool makes; on an older git the calls without
-the `-c` pins have only the first variable, which repository configuration can
-override, so git 2.31 or newer is required for that protection there.
+`packages/core/src/base-ref.ts` and `packages/core/src/hook.ts`. Every one of
+those calls also passes `-c core.useReplaceRefs=false`, `-c core.commitGraph=false`
+and `-c safe.bareRepository=explicit` (`packages/core/src/base-ref.ts#GIT_PINS`),
+which hold on a git older than 2.31, where `GIT_CONFIG_COUNT` is ignored.
 Pinned by `packages/skill/tests/base-ref.test.ts` (describe block "replace refs
 do not change what the gate lists", "--staged still lists a staged file when a
 replace ref makes the cached diff empty", "--staged still lists it when
@@ -258,6 +255,45 @@ repository config turns replace refs on" and "--base still lists a committed
 file when a replace ref shows the tip as the base"), and by "a replace ref and a
 graft change nothing", "uses one commit throughout when the refs move during
 the run" and "with both flags, --staged and an archived contract" in `packages/skill/tests/base-name.test.ts`.
+
+## A directory of ordinary files is never the repository
+
+git takes a directory for a repository when it holds a `HEAD`, an `objects` and
+a `refs`, and those can be ordinary files of the change being judged. Neither
+the CLI nor the session hooks use such a directory, by two independent means:
+
+- `-c safe.bareRepository=explicit` on every git call
+  (`packages/core/src/base-ref.ts#GIT_PINS`), and the same setting through
+  `GIT_CONFIG_COUNT` in `integrations/hooks/conductor-lib.sh`. git reads it from
+  2.38.
+- A check before git is started in a directory
+  (`packages/core/src/committed-repository.ts#refuseCommittedRepository`, and
+  `integrations/hooks/conductor-lib.sh#intent_guard_refuse_committed_repository`
+  in the hooks), whatever the git version. From the real path of the project it
+  walks up to the first directory with a `.git`; a directory before that with a
+  `HEAD` and a `refs` or a `commondir`, or a `HEAD` alone when `GIT_COMMON_DIR` is
+  set, is exit 2 with one line that names it. The check is skipped when `GIT_DIR`
+  is set, because git then looks for no other repository.
+
+A command or mode that asks git nothing (`check` with only `--paths`, `doctor`
+and `hook install` below the checkout root) is not refused and starts no git.
+The Stop hook blocks every time, in a loop or not; SessionStart records nothing.
+
+Pinned by `packages/skill/tests/committed-repository.test.ts`: "is refused in
+every command and mode, by --project and by working directory", "is refused the
+same way by a git that does not know safe.bareRepository", "is refused when
+committed, and when the project is further below it", "is refused when a
+commondir file says where the objects and refs are", "is refused wherever the
+environment says the objects and refs are, and with dangling links", "freeze does
+not take the approver name from it", "report --with-secrets does not start
+vault-guard in it", "the commands and modes that ask git nothing start no git",
+"the session hooks refuse it, also with a git that does not know
+safe.bareRepository", "in every command and mode, hook install, freeze and
+doctor included", "in the session hooks, through the environment", "a linked
+worktree and a submodule checkout, at the root and below it", "files named HEAD,
+objects and refs at the checkout root, and either alone below it" and "a GIT_DIR
+in the environment is used, as git itself does" in
+`packages/skill/tests/committed-repository.test.ts`.
 
 ## The base is resolved once, from a name that can mean one thing only
 

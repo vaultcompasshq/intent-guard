@@ -6,6 +6,10 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=conductor-lib.sh
 source "$SCRIPT_DIR/conductor-lib.sh"
 
+# Before the first git call. Blocks every time, in a loop or not: removing the
+# files clears it.
+intent_guard_refuse_committed_repository || exit 2
+
 ROOT="$(intent_guard_git_root)"
 CHECK_CMD="$(intent_guard_bin "$ROOT" intent-guard-check || true)"
 

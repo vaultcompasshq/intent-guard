@@ -12,19 +12,24 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { refuseCommittedRepository } from "./committed-repository.js";
 import { gitSpawnEnv } from "./git-env.js";
 
 /**
- * Configuration set on the command line of every git call that reads the base
- * or lists a change. The command line outranks every file and variable git
- * reads configuration from. A replace ref stands in for another object, and a
- * commit-graph file holds parents of its own; neither is recorded by a commit.
+ * Configuration set on the command line of every git call. The command line
+ * outranks every file and variable git reads configuration from. A replace ref
+ * stands in for another object, and a commit-graph file holds parents of its
+ * own; neither is recorded by a commit. safe.bareRepository=explicit stops git
+ * from taking a directory of ordinary files for a repository; git before 2.38
+ * does not know it, and committed-repository.ts covers those.
  */
 export const GIT_PINS: readonly string[] = [
   "-c",
   "core.useReplaceRefs=false",
   "-c",
   "core.commitGraph=false",
+  "-c",
+  "safe.bareRepository=explicit",
 ];
 
 /**
@@ -71,9 +76,11 @@ const GIT_MAX_BUFFER = 32 * 1024 * 1024;
 
 /** One read-only git call with the pinned configuration and environment. */
 export function runBaseGit(cwd: string, args: string[]): GitOutcome {
+  const env = gitSpawnEnv();
+  refuseCommittedRepository(cwd, env);
   const result = spawnSync("git", [...GIT_PINS, ...args], {
     cwd,
-    env: gitSpawnEnv(),
+    env,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: GIT_MAX_BUFFER,

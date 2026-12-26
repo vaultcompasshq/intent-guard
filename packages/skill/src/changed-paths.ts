@@ -12,6 +12,7 @@ import {
   GIT_PINS,
   TrustBaseError,
   gitSpawnEnv,
+  refuseCommittedRepository,
   resolveDiffBase,
   type ResolvedBase,
 } from "@vaultcompass/intent-guard-core";
@@ -71,6 +72,7 @@ const GIT_MAX_BUFFER = 256 * 1024 * 1024;
  * pass.
  */
 export function stagedPaths(projectRoot: string): string[] {
+  refuseCommittedRepository(projectRoot);
   // Detected explicitly, up front: outside a repository `git diff --cached`
   // does not say "not a git repository", it falls into --no-index mode and
   // complains about the flag.

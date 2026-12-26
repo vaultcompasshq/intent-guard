@@ -165,6 +165,10 @@ export {
   type TrustedControls,
 } from "./trust-base.js";
 export {
+  CommittedRepositoryError,
+  refuseCommittedRepository,
+} from "./committed-repository.js";
+export {
   GIT_PINS,
   TrustBaseError,
   diffBaseNote,

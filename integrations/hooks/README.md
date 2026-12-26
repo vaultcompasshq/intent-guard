@@ -149,11 +149,16 @@ Requirements:
   so `ignore = all` for a submodule, in `.gitmodules` or in git config, does
   not hide a moved submodule pointer or an edit to a tracked file inside its
   checkout; untracked build output inside a submodule does not block. The
-  hooks also export `GIT_NO_REPLACE_OBJECTS=1`, `core.useReplaceRefs=false` and
-  `core.commitGraph=false` (through `GIT_CONFIG_COUNT`), and a `GIT_GRAFT_FILE`
+  hooks also export `GIT_NO_REPLACE_OBJECTS=1`, `core.useReplaceRefs=false`,
+  `core.commitGraph=false` and `safe.bareRepository=explicit` (through
+  `GIT_CONFIG_COUNT`), and a `GIT_GRAFT_FILE`
   that cannot exist, to their own git calls and to the gate they
   run, and the gate sets the same for every git call it makes (see
   Requirements above for older git). Revisions are ended with `--`, so a file named like the
   baseline commit id is read as a file.
+- A session started below the checkout root, in or under a directory that holds a
+  `HEAD` with a `refs` or a `commondir` of its own: both hooks exit 2 and name the
+  directory, before any git call. The Stop hook does so every time. Remove those
+  files, or start the session from the root of the checkout.
 - Cursor has no committed lifecycle hook config here; use the project rule plus
   the Git pre-commit hook for enforcement.

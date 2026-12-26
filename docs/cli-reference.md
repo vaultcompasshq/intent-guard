@@ -521,9 +521,15 @@ replace refs disabled (`GIT_NO_REPLACE_OBJECTS=1`, plus
 2.31). On git 2.31 or newer, replace refs are disabled for every git call the
 tool makes; on an older git only the environment variable applies, which
 repository configuration can override, so git 2.31 or newer is required for
-that protection. The calls that read the base or list the change also pass
-`-c core.useReplaceRefs=false -c core.commitGraph=false`, and no git call reads
+that protection. Every git call also passes `-c core.useReplaceRefs=false`,
+`-c core.commitGraph=false` and `-c safe.bareRepository=explicit`, and none reads
 a graft file.
+
+A repository is a directory with a `.git`. When the project directory, or one
+between it and the checkout root, holds a `HEAD` with a `refs` or a `commondir`
+of its own, every command and mode that needs git is exit 2 and names the
+directory. Remove those files, or run from the root of the checkout. A `GIT_DIR`
+in the environment is used as git uses it.
 
 ### How a base is named
 

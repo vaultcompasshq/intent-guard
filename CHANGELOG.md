@@ -24,6 +24,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - The development-only vite floor moves to 7.3.8 (GHSA-p4f5-76q4-ffq7, a network-exposed dev server permits remote code execution); the lockfile resolves vite 7.3.8. vite is used only by the test runner. Nothing shipped in the package changes.
 - `pnpm lint` checks the citations in docs/INVARIANTS.md (issue 172). Code there is now cited by name and tests by title instead of by line number, and in the citation forms CONTRIBUTING.md lists, a name or title that its file does not have, or a line number, fails the lint. Other wordings can pass unread, and the check shows that a cited name exists, not that it is the right one. Citations that had drifted to the wrong line now name the code their sentence describes. Nothing shipped in the package changes.
 
+### Fixed
+
+- **Only a directory with a `.git` is taken for the repository.** With a project root below the checkout root, every command that uses git (`check`, `report`, `drift --trust-base`, `freeze --yes`) and both session hooks now refuse, exit 2, a directory whose ordinary files are laid out like a repository, and name it. Every git call also passes `safe.bareRepository=explicit`. A linked worktree, a submodule checkout and a `GIT_DIR` in the environment work as before.
+
 ## [1.13.1] - 2026-12-20
 
 This is a patch release (1.13.1) under docs/release/stability-policy.md.

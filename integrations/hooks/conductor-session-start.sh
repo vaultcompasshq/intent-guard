@@ -6,6 +6,9 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=conductor-lib.sh
 source "$SCRIPT_DIR/conductor-lib.sh"
 
+# Before the first git call. Nothing is recorded, and the Stop check blocks.
+intent_guard_refuse_committed_repository || exit 2
+
 ROOT="$(intent_guard_git_root)"
 
 # Record where the session began so the Stop check can judge work the agent

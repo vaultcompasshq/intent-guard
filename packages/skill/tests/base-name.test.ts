@@ -36,7 +36,7 @@ const DIST = join(import.meta.dirname, "..", "dist");
 const HOOKS = join(import.meta.dirname, "..", "..", "..", "integrations", "hooks");
 const CONTRACT = ".intent-guard/intent-contract.yaml";
 const TIMEOUT = 120_000;
-const PINS = "-c core.useReplaceRefs=false -c core.commitGraph=false ";
+const PINS = "-c core.useReplaceRefs=false -c core.commitGraph=false -c safe.bareRepository=explicit ";
 
 /** Whether the temporary directory is on a disk that ignores case. */
 const IGNORES_CASE = existsSync(tmpdir().toUpperCase()) && existsSync(tmpdir().toLowerCase());

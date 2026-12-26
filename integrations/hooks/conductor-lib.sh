@@ -34,6 +34,12 @@ export "GIT_CONFIG_VALUE_${intent_guard_config_index}=false"
 intent_guard_config_index=$((intent_guard_config_index + 1))
 export "GIT_CONFIG_KEY_${intent_guard_config_index}=core.commitGraph"
 export "GIT_CONFIG_VALUE_${intent_guard_config_index}=false"
+# git takes a directory of ordinary files for a repository when they are named
+# like one. With this it does not. git reads it from 2.38, and not from
+# repository config; intent_guard_refuse_committed_repository covers older git.
+intent_guard_config_index=$((intent_guard_config_index + 1))
+export "GIT_CONFIG_KEY_${intent_guard_config_index}=safe.bareRepository"
+export "GIT_CONFIG_VALUE_${intent_guard_config_index}=explicit"
 export GIT_CONFIG_COUNT=$((intent_guard_config_index + 1))
 unset intent_guard_config_index
 export GIT_GRAFT_FILE=/dev/null/intent-guard-no-grafts
@@ -44,6 +50,40 @@ export GIT_GRAFT_FILE=/dev/null/intent-guard-no-grafts
 # reaches a shell variable. Under LC_ALL=C so tr works on bytes.
 intent_guard_json_escape() {
   printf '%s' "$1" | LC_ALL=C tr '\001-\037' ' ' | LC_ALL=C sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+# Fails, with the reason on stderr, when git started here would use a
+# repository made of ordinary files: a HEAD with refs or commondir, in this
+# directory or one above it, before the first directory with a .git. Those files
+# can be part of the change being judged. Called before the first git call. The
+# same check as packages/core/src/committed-repository.ts, GIT_DIR included.
+intent_guard_refuse_committed_repository() {
+  [[ -z "${GIT_DIR:-}" ]] || return 0
+  local at files
+  # The x keeps a newline at the end of the name, which $() would drop.
+  at="$(pwd -P && printf x)" || return 0
+  at="${at%$'\n'x}"
+  while :; do
+    if [[ -e "$at/.git" || -L "$at/.git" ]]; then
+      return 0
+    fi
+    files=""
+    if [[ -e "$at/HEAD" || -L "$at/HEAD" ]]; then
+      if [[ -e "$at/commondir" || -L "$at/commondir" ]]; then
+        files="HEAD and commondir"
+      elif [[ -n "${GIT_COMMON_DIR:-}" ]]; then
+        files="HEAD"
+      elif [[ -e "$at/refs" || -L "$at/refs" ]]; then
+        files="HEAD and refs"
+      fi
+    fi
+    if [[ -n "$files" ]]; then
+      echo "Intent Guard: \"$(intent_guard_json_escape "$at")\" holds $files, so git would read it as a repository of its own. A repository made of ordinary files can be part of the change being judged, so it is not used. Remove those files, or start the session from the root of the checkout. Nothing was checked." >&2
+      return 1
+    fi
+    [[ -n "$at" ]] || return 0
+    at="${at%/*}"
+  done
 }
 
 intent_guard_git_root() {
