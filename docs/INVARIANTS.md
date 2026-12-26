@@ -404,12 +404,19 @@ the ref is looked up) exit 2 is the answer when:
 - git cannot answer one of these questions.
 
 The Action walks its `project` input before the tool starts, when the run has a
-trust base (`action.yml#runs.steps.run`). It refuses a symlink on it, and a
-directory with a `.git` entry when a directory above it, up to the workspace root,
-has one too: a submodule, or any other repository inside the checkout. The first
-`.git` on the way down is the checkout itself, which is below the workspace root
-when `actions/checkout` is given a `path` ("is found in a checkout below the
-workspace root" in `examples/validate-action.test.ts`). Without `--trust-base`
+trust base (`action.yml#runs.steps.run`). It refuses a symlink on it. When the
+event has a pull request head, the repository the project is in has to contain
+that commit (see "On a pull request the Action passes the base commit, by id"), so
+a checkout below the workspace root is accepted, also beside another one, and a
+submodule is not: its commit is part of the pull request's own tree, so it cannot
+have the head in its history. A submodule moved to another commit after checkout
+can, and is left to the CLI's own refusal above. When the event has no pull
+request head, a directory with a `.git` entry is refused if a directory above it,
+up to the workspace root, has one too. Pinned by `examples/validate-action.test.ts`
+("is found in a checkout below the workspace root", "is found in a second
+checkout, beside the base branch at the workspace root", "is not looked for in a
+submodule of a fork" and "refuses a project inside another repository when the
+event has no pull request to look for"). Without `--trust-base`
 nothing changes.
 
 NOT claimed: that a linked working directory is always seen. When a CI runner
@@ -861,10 +868,13 @@ Before that, and with explicit inputs too, the event's pull request head has to 
 in the checkout: the commit checked out, a parent recorded in that commit (read
 from the commit object, so a shallow checkout has it), or an ancestor of it.
 Anything else is exit 2, since there is no change there to judge. The step runs
-git only after the `project` input has passed the check for links and nested
-repositories, and refuses a directory laid out as a repository without a `.git`,
+git in the project directory, only after the `project` input has passed the check
+for links, and refuses a directory laid out as a repository without a `.git`,
 as the CLI does. An explicit input is passed as it is, and the comparison is
-skipped when `trust-base` is one. Events that carry no pull request are unchanged.
+skipped when `trust-base` is one. Events that carry no pull request are unchanged. One
+that carries a pull request and no base ref (`pull_request_review`) gets the check
+for the head and no default base ("is not needed on an event with a pull request
+and no base ref, but the pull request is").
 
 Pinned by `examples/validate-action.test.ts` (describe block "action.yml: the base
 commit of a pull request"). The list of files compared is held to what the
