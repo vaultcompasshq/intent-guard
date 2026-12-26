@@ -12,8 +12,11 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { refuseCommittedRepository } from "./committed-repository.js";
 import { gitSpawnEnv } from "./git-env.js";
+import { linkedProjectIssue } from "./project-path.js";
 
 /**
  * Configuration set on the command line of every git call. The command line
@@ -446,11 +449,54 @@ function refuseHead(flag: BaseFlag, base: ResolvedBase): void {
 }
 
 /**
+ * Refuse a project directory that the change could have pointed elsewhere: one
+ * reached through a link in a checkout, and one that is a submodule. Either
+ * way the contract, the base and the change list would be another project's.
+ */
+function refuseMovedProject(projectRoot: string): void {
+  const refuseProject = (why: string): TrustBaseError =>
+    new TrustBaseError(
+      `intent-guard: refusing the project directory ${JSON.stringify(projectRoot)} with --trust-base: ` +
+        `${why} Nothing was checked.`,
+    );
+  const linked = linkedProjectIssue(projectRoot);
+  if (linked !== null) throw refuseProject(linked);
+
+  const ask = (question: string): string => {
+    const out = runBaseGit(projectRoot, ["rev-parse", question]);
+    if (!out.ok) {
+      throw refuseProject(`git could not say which repository it is in (${out.reason}).`);
+    }
+    return out.stdout.replace(/\r?\n$/, "");
+  };
+  // git answers the last question from the directory above the checkout, so
+  // that one has to be in a real repository too. A linked worktree has no
+  // superproject by where it sits, and may sit in a bare repository.
+  const top = ask("--show-toplevel");
+  if (!existsSync(join(ask("--absolute-git-dir"), "commondir"))) {
+    refuseCommittedRepository(dirname(top), gitSpawnEnv());
+  }
+  if (ask("--show-superproject-working-tree") !== "") {
+    throw refuseProject(
+      "it is a submodule, and the change being judged can point a submodule at any repository. " +
+        "Run intent-guard in that repository's own pull requests.",
+    );
+  }
+}
+
+/**
  * The trust base, resolved once, and refused when it is HEAD or has HEAD's
  * tree. A base that is already resolved is not looked up again.
  */
 export function resolveTrustBase(projectRoot: string, ref: string | ResolvedBase): ResolvedBase {
-  const base = typeof ref === "string" ? resolveBase(projectRoot, "--trust-base", ref) : ref;
+  if (typeof ref !== "string") {
+    refuseHead("--trust-base", ref);
+    return ref;
+  }
+  // The spelling first: it needs no repository.
+  splitName("--trust-base", ref);
+  refuseMovedProject(projectRoot);
+  const base = resolveBase(projectRoot, "--trust-base", ref);
   refuseHead("--trust-base", base);
   return base;
 }

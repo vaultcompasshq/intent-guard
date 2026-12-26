@@ -49,6 +49,9 @@ inputs:
       RE_DUP_MAX to 255, so `{1,256}` fails to compile on macOS and rejects
       every path including `.`.)
 
+      With a trust base (every pull_request run), a project directory reached
+      through a symlink in the checkout, or one that is a submodule, is refused.
+
       Passed to intent-guard as an ABSOLUTE path, built from GITHUB_WORKSPACE,
       because the step that runs the gate runs from the runner temp rather than
       from the checkout.
@@ -718,6 +721,25 @@ runs:
           # caller who lands here on one of them wanted a trust base and did
           # not get one.
           printf '::warning::intent-guard: this run has no trust base, so the contract, config.yaml and the contracts archive are read from the tree being judged. The `base` input decides which paths are judged, never where the rules come from. On a merge_group or pull_request_review event, set the `trust-base` input to the base ref.\n'
+        fi
+
+        # The same walk json-output gets below, for the project: with a trust
+        # base, a link the pull request committed would pick whose contract is
+        # read. The CLI refuses it too; this holds for every `version`.
+        if [[ -n "${IG_TRUST_BASE}" || -n "${GITHUB_BASE_REF:-}" ]]; then
+          project_prefix="${ROOT}"
+          IFS='/' read -r -a project_segments <<< "${IG_PROJECT}"
+          for segment in "${project_segments[@]}"; do
+            if [[ -z "${segment}" || "${segment}" == "." ]]; then
+              continue
+            fi
+            project_prefix="${project_prefix}/${segment}"
+            if [[ -L "${project_prefix}" ]]; then
+              printf '::error::intent-guard: `project` passes through a symlink in the checkout: %q\n' "${IG_PROJECT}"
+              printf '::error::A link the pull request carries could point the gate at another project. Name the directory itself.\n'
+              exit 1
+            fi
+          done
         fi
 
         # Passed as the one comma-separated value intent-guard's own --paths

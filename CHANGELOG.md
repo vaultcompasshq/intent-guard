@@ -27,6 +27,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 ### Fixed
 
 - **Only a directory with a `.git` is taken for the repository.** With a project root below the checkout root, every command that uses git (`check`, `report`, `drift --trust-base`, `freeze --yes`) and both session hooks now refuse, exit 2, a directory whose ordinary files are laid out like a repository, and name it. Every git call also passes `safe.bareRepository=explicit`. A linked worktree, a submodule checkout and a `GIT_DIR` in the environment work as before.
+- **With `--trust-base`, the project directory has to be the one that was named.** One reached through a symlink inside a git working tree, or one in a submodule, is exit 2. A symlink outside any repository is fine, and runs without `--trust-base` do not change. The Action checks its `project` input the same way. **A project that is a submodule can no longer be judged from the outer repository's pull requests:** run intent-guard in the submodule's own repository.
 
 ## [1.13.1] - 2026-12-20
 

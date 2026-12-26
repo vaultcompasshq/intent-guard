@@ -363,6 +363,36 @@ remotes where one name begins with the other can write the same remote-tracking
 ref. `HEAD~1` on a pull request is a commit the pull request chose; it is for
 local use.
 
+## In pull-request mode the project directory is the one that was named
+
+With `--trust-base` (`packages/core/src/base-ref.ts#refuseMovedProject`, before
+the ref is looked up) exit 2 is the answer when:
+
+- a symlink on the way to the project directory lies inside a git working tree
+  (`packages/core/src/project-path.ts#linkedProjectIssue`). Both the `--project`
+  value and `PWD`, when it names the working directory, are followed one link at a
+  time, up to 40 links. A link outside any repository is fine;
+- the project is in a submodule, by `git rev-parse
+  --show-superproject-working-tree`. The directories above the submodule are
+  first held to the rule in "A directory of ordinary files is never the
+  repository".
+
+The Action walks its `project` input the same way before the tool starts, when
+the run has a trust base (`action.yml#runs.steps.run`). Without `--trust-base`
+nothing changes.
+
+NOT claimed: that a linked working directory is always seen. When a CI runner
+starts the step inside a linked directory and `PWD` does not say so, the tool
+cannot tell. Name the project as an argument from the root of the checkout.
+
+Pinned by `packages/skill/tests/pull-request-change.test.ts` ("is refused when a
+link inside the checkout leads to it", "is refused through a link outside that
+leads to a link inside, and in a loop of links", "is accepted through links
+outside any repository, and with no PWD or another PWD", "is refused when it is a
+submodule, at its root and below it" and "is accepted in a linked worktree inside
+a bare repository") and by "refuses a project reached through a symlink in the
+checkout on a pull request" in `examples/validate-action.test.ts`.
+
 ## A trust-base read is by object id, and a failed read is not an absent file
 
 A control file or archived contract is looked up with `git ls-tree` on the

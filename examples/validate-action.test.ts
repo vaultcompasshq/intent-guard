@@ -890,6 +890,23 @@ describe("action.yml runs the installed binary and nothing else", () => {
     );
   });
 
+  it("refuses a project reached through a symlink in the checkout on a pull request", () => {
+    for (const [project, link] of [["app", "app"], ["packages/app", "packages"], ["./app/", "app"]] as const) {
+      const harness = makeHarness({ project });
+      mkdirSync(join(harness.workspace, "sample", "app"), { recursive: true });
+      symlinkSync("sample", join(harness.workspace, link));
+      runInstall(harness);
+      const run = runGate(harness);
+      expect(run.status).not.toBe(0);
+      expect(run.stdout).toMatch(/::error::.*`project`.*symlink/);
+      expect(run.argv).toEqual([]);
+    }
+    const plain = makeHarness({ project: "app" });
+    mkdirSync(join(plain.workspace, "app"));
+    runInstall(plain);
+    expect(runGate(plain).argv).toContain("--trust-base");
+  });
+
   it("publishes no result file when the gate died before writing one", () => {
     // Exit 2 in JSON mode leaves the redirect target created and empty. A
     // `result-file` output pointing at an empty file is worse than none: the

@@ -753,6 +753,14 @@ names a different commit holding the same tree. Merging the base into the
 branch changes the head's tree, so a pull request that does that is judged
 normally rather than swallowed by this rule.
 
+**The project directory has to be the one that was named.** With `--trust-base`,
+a project directory reached through a symlink inside a git working tree is exit
+2, and so is a project in a submodule: the change being judged can edit both.
+Name the directory itself, and run intent-guard for a submodule in that
+repository's own pull requests. A symlink outside any repository is fine. When a
+CI step starts inside a linked directory the tool may not be able to tell, so
+pass `--project` from the root of the checkout.
+
 **No contract on the base ref** is first adoption, not an attack. The gate
 reports no-contract exactly as it does outside pull-request mode, and names the
 head's contract as a proposal.
