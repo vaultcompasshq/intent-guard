@@ -119,14 +119,42 @@ same way, and the next package release is what re-converges it.
 
 ## Public repository hygiene is a lint, and CI runs it
 
-The comment on `scripts/check-public-hygiene.mjs#BANNED_HASHES`
-names the union across dep-guard, vault-guard, intent-guard and conductor.
-The dash rule is built from code points at `scripts/check-public-hygiene.mjs#DASH`
-and applied in `scripts/check-public-hygiene.mjs#scanFile`, before that
-function's allowlist return, so an allowlisted file is
-not exempt from a non-ASCII dash. The `lint` script in `package.json` wires the
-script as `pnpm lint`. The "Lint (public repository hygiene guard)" step of
-`.github/workflows/ci.yml#jobs.build-test` runs that script.
+`scripts/check-public-hygiene.mjs#BANNED_HASHES` holds SHA-256 digests only.
+It began as the union across dep-guard, vault-guard, intent-guard and
+conductor. The six entries dated 2026-12-25 came from a sibling repository's
+list; the other family repositories receive them in their own changes, so the
+lists may differ until those land. `scripts/validate-no-portfolio-names.mjs`
+holds a second copy, kept equal by "keeps the two copies equal" in
+`scripts/tests/hash-blocklist.test.mjs`.
+
+Single tokens are compared, and so are two and three neighbouring words joined
+with nothing (`scripts/check-public-hygiene.mjs#wordRuns`), over the text as
+written and over a copy split at underscores and camelCase humps, so one entry
+finds a name in its usual spellings on one line (CONTRIBUTING.md lists what is
+not found). Pinned by "flags a two-word or three-word name however it is spaced
+or cased, from one entry" in `scripts/tests/check-public-hygiene.test.mjs`.
+
+The dash rule is built from code points at `scripts/check-public-hygiene.mjs#DASH`.
+`scripts/check-public-hygiene.mjs#ALLOWLIST` exempts two files from the two path
+rules only: `scripts/check-public-hygiene.mjs#scanFile` applies the dash rule and
+the token scan to every file. Pinned by "skips only the path rules for allowlisted
+files: the dash rule and the token scan still apply" and "flags a blocked token in
+the body of an allowlisted file" in `scripts/tests/check-public-hygiene.test.mjs`.
+Every tracked file is checked, one under `node_modules/` included, pinned by
+"checks a tracked file under node_modules like any other" in
+`scripts/tests/check-public-hygiene.test.mjs`.
+
+The guard fails closed: a tracked file it cannot read, a commit range that names
+no commits, and a git log it cannot parse each exit 2, never 0. The first is
+pinned by "exits 2 when a tracked file cannot be read, and still checks its name"
+in `scripts/tests/check-public-hygiene.test.mjs`, the other two by the
+`it.each` tables in the describe block for `--commits` and `--text` there.
+
+The `lint` script in `package.json` wires the guard as `pnpm lint`. The "Lint
+(public repository hygiene guard)" step of
+`.github/workflows/ci.yml#jobs.build-test` runs that script. The commit-message
+and pull-request-text modes (`pnpm lint:commits` and `--text`) are not run by CI
+at all.
 
 ## A bot co-author trailer fails the pull request
 
