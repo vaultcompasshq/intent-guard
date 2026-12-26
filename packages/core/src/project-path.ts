@@ -90,6 +90,23 @@ function shellDirectory(env: NodeJS.ProcessEnv): string | null {
 }
 
 /**
+ * The line a pull-request run prints on stderr when the project is below the
+ * top of the repository and PWD does not say how the working directory was
+ * reached, or null. A link into it would not be seen then, so the directory
+ * that is judged is named.
+ */
+export function judgedProjectNote(
+  projectRoot: string,
+  top: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  if (shellDirectory(env) !== null) return null;
+  const real = realpathSync.native(projectRoot);
+  if (real === realpathSync.native(top)) return null;
+  return `intent-guard: judging the project directory ${JSON.stringify(real)}.`;
+}
+
+/**
  * Why a pull-request run does not judge this project directory, or null.
  *
  * The working directory itself only shows a link through PWD, which a shell

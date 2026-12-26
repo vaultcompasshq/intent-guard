@@ -901,7 +901,21 @@ describe("action.yml runs the installed binary and nothing else", () => {
       expect(run.stdout).toMatch(/::error::.*`project`.*symlink/);
       expect(run.argv).toEqual([]);
     }
+    for (const entry of ["file", "directory", "link"]) {
+      const harness = makeHarness({ project: "packages/app/sub" });
+      const app = join(harness.workspace, "packages", "app");
+      mkdirSync(join(app, "sub"), { recursive: true });
+      if (entry === "file") writeFileSync(join(app, ".git"), "gitdir: ../../.git/modules/app\n", "utf8");
+      else if (entry === "directory") mkdirSync(join(app, ".git"));
+      else symlinkSync("nowhere", join(app, ".git"));
+      runInstall(harness);
+      const run = runGate(harness);
+      expect(run.status).not.toBe(0);
+      expect(run.stdout).toMatch(/::error::.*`project`.*submodule or another repository/);
+      expect(run.argv).toEqual([]);
+    }
     const plain = makeHarness({ project: "app" });
+    mkdirSync(join(plain.workspace, ".git"));
     mkdirSync(join(plain.workspace, "app"));
     runInstall(plain);
     expect(runGate(plain).argv).toContain("--trust-base");

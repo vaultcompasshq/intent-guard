@@ -739,6 +739,11 @@ runs:
               printf '::error::A link the pull request carries could point the gate at another project. Name the directory itself.\n'
               exit 1
             fi
+            if [[ -e "${project_prefix}/.git" || -L "${project_prefix}/.git" ]]; then
+              printf '::error::intent-guard: `project` is inside a submodule or another repository in the checkout: %q\n' "${IG_PROJECT}"
+              printf '::error::The pull request can choose which repository that is. Run intent-guard in that repository itself.\n'
+              exit 1
+            fi
           done
         fi
 
