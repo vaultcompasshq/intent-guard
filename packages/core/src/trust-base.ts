@@ -46,7 +46,7 @@ import {
   assertValidIntentContract,
   type IntentContract,
 } from "@vaultcompass/intent-guard-schema";
-import { parseConfigText } from "./config.js";
+import { configNotAFile, parseConfigText } from "./config.js";
 import {
   namedCommit,
   resolveTrustBase,
@@ -409,6 +409,11 @@ export function loadTrustedControls(
 
   const baseConfigFile = readControlFileAtRef(projectRoot, baseCommit, CONFIG_FILE);
   const headConfigFile = readControlFileAtRef(projectRoot, headCommit, CONFIG_FILE);
+  // A directory has no text and a link has its target for one. Neither is the
+  // project's config, and neither means the defaults.
+  if (baseConfigFile !== null && !isRegularFileMode(baseConfigFile.mode)) {
+    throw configNotAFile(`${ref}:${baseConfigFile.path}`, baseConfigFile.mode === "120000");
+  }
   const config =
     baseConfigFile === null
       ? { ...DEFAULT_CONDUCTOR_CONFIG }
@@ -513,8 +518,20 @@ export function readArchivedContractAtRef(
     if (entry === null) continue;
     // Same rule as a control file: listed but unreadable is could-not-run,
     // never "no archived contract", which would quietly drop the comparison.
-    const text = entry.type === "blob" ? readListedBlob(projectRoot, at, path, entry.id) : "";
-    return assertValidIntentContract(parse(text));
+    const unusable = (why: string): TrustBaseError =>
+      new TrustBaseError(
+        `intent-guard: cannot use the archived contract ${path} at "${at.name}": ` +
+          `${why.replace(/\s+/g, " ").trim()} Nothing was checked.`,
+      );
+    if (!isRegularFileMode(entry.mode)) {
+      throw unusable(notAFileMessage(path, entry.mode === "120000"));
+    }
+    const text = readListedBlob(projectRoot, at, path, entry.id);
+    try {
+      return assertValidIntentContract(parse(text));
+    } catch (error) {
+      throw unusable(`${(error as Error).message.split("\n").slice(0, 2).join(" ").trim()}.`);
+    }
   }
   return null;
 }
