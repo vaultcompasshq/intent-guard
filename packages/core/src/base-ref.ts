@@ -176,24 +176,51 @@ function listRefs(cwd: string, flag: BaseFlag, ref: string, wanted: string[]): L
 }
 
 /**
- * The commit HEAD is at. Not a plain lookup of "HEAD": before the first commit
- * that falls through to a tag of that name.
+ * The commit HEAD is at, or null when there is none. Not a plain lookup of
+ * "HEAD": before the first commit that falls through to a tag of that name.
+ * `failure` is set when git could not read HEAD at all.
  *
  * The ref HEAD points at is read by its full name, not looked for in the
  * listing. On a disk that ignores case HEAD can say refs/heads/Feature where
  * the listing says refs/heads/feature, and the checkout is a valid one.
  */
-function headCommit(cwd: string, flag: BaseFlag, ref: string): string {
+function readHead(cwd: string): { commit: string | null; detached: boolean; failure?: string } {
   const branch = runBaseGit(cwd, ["symbolic-ref", "-q", "HEAD"]);
-  let head: string | null = null;
   if (branch.ok) {
     const target = runBaseGit(cwd, ["show-ref", "--verify", "--hash", branch.stdout.trim()]);
-    if (target.ok) head = resolve(cwd, target.stdout.trim(), "commit");
-  } else if (branch.status === 1) {
-    // Exit 1 is git's answer for "HEAD is detached"; anything else is a failure.
-    head = resolve(cwd, "HEAD", "commit");
-  } else {
-    throw cannot(flag, ref, `git could not read HEAD (${branch.reason}). Nothing was checked.`);
+    const commit = target.ok ? resolve(cwd, target.stdout.trim(), "commit") : null;
+    return { commit, detached: false };
+  }
+  // Exit 1 is git's answer for "HEAD is detached"; anything else is a failure.
+  if (branch.status === 1) return { commit: resolve(cwd, "HEAD", "commit"), detached: true };
+  return { commit: null, detached: false, failure: branch.reason };
+}
+
+/**
+ * What the index is compared with for --staged: the commit HEAD is at, or the
+ * empty tree before the first commit, where every staged path is new.
+ */
+export function stagedBase(cwd: string): string {
+  const head = readHead(cwd);
+  if (head.commit !== null) return head.commit;
+  // Asked for rather than written down, so it is right for SHA-256 too. The
+  // child's stdin is empty.
+  const empty =
+    head.failure === undefined && !head.detached
+      ? runBaseGit(cwd, ["hash-object", "-t", "tree", "--stdin"])
+      : null;
+  if (empty?.ok) return empty.stdout.trim();
+  throw new TrustBaseError(
+    "intent-guard: cannot list staged paths (--staged): git could not read HEAD" +
+      `${head.failure ? ` (${head.failure})` : ""}. Nothing was checked.`,
+  );
+}
+
+/** The head commit of a run with a base, which cannot do without one. */
+function headCommit(cwd: string, flag: BaseFlag, ref: string): string {
+  const { commit: head, failure } = readHead(cwd);
+  if (failure !== undefined) {
+    throw cannot(flag, ref, `git could not read HEAD (${failure}). Nothing was checked.`);
   }
   if (head === null) {
     // Without a head commit the base cannot be compared with it, so this is

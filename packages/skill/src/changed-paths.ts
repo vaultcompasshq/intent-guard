@@ -15,6 +15,7 @@ import {
   gitSpawnEnv,
   refuseCommittedRepository,
   resolveDiffBase,
+  stagedBase,
   type ResolvedBase,
 } from "@vaultcompass/intent-guard-core";
 
@@ -138,7 +139,8 @@ export function stagedPaths(projectRoot: string): string[] {
     // octal-escaped and quoted, so budget globs match the real path.
     // --no-renames lists both sides of a rename, so moving a file out of a
     // protected directory still names the protected path. See basePaths, also
-    // for --ignore-submodules=none.
+    // for --ignore-submodules=none. The commit is named by id: git's own
+    // default is "HEAD", which before the first commit can be a tag.
     const out = gitBytes(projectRoot, [
       "-c",
       "core.quotePath=false",
@@ -148,9 +150,15 @@ export function stagedPaths(projectRoot: string): string[] {
       "--ignore-submodules=none",
       "--name-only",
       "-z",
+      stagedBase(projectRoot),
+      "--",
     ]);
     return splitPaths(out, "the staged files");
   } catch (error) {
+    if (error instanceof TrustBaseError) {
+      console.error(error.message);
+      process.exit(2);
+    }
     const reason = gitFailureReason(error);
     if (/not a git repository/i.test(reason)) return [];
     console.error(`intent-guard: cannot list staged paths (--staged): ${reason}`);

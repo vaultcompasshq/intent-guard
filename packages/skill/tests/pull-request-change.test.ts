@@ -542,6 +542,28 @@ describe("a name the gate cannot judge blocks every stop", { timeout: TIMEOUT },
   });
 });
 
+describe("--staged before the first commit", { timeout: TIMEOUT }, () => {
+  it("lists every staged path, whatever a tag named HEAD holds", () => {
+    const dir = initRepo();
+    writeAt(dir, CONTRACT, contract(PROTECTED));
+    writeAt(dir, "secrets/k", "x\n");
+    git(dir, ["add", "-A"]);
+    expect(run(dir, "check", ["--staged"]).code).toBe(1);
+    git(dir, ["update-ref", "refs/tags/HEAD", git(dir, ["commit-tree", git(dir, ["write-tree"]), "-m", "x"])]);
+    for (const command of ["check", "report"]) {
+      const result = run(dir, command, ["--staged"]);
+      expect({ command, code: result.code }).toEqual({ command, code: 1 });
+      expect(result.stdout + result.stderr).toContain("secrets/k");
+    }
+    git(dir, ["update-ref", "-d", "refs/tags/HEAD"]); // git will not commit beside it
+    // After it, on a branch and detached, only what is staged.
+    commitAll(dir);
+    expect(run(dir, "check", ["--staged"]).code).toBe(0);
+    git(dir, ["checkout", "-q", "--detach"]);
+    expect(run(dir, "check", ["--staged"]).code).toBe(0);
+  });
+});
+
 describe("the session hooks before the first commit", { timeout: TIMEOUT }, () => {
   it("do not take a tag named HEAD for the commit", () => {
     const dir = initRepo();

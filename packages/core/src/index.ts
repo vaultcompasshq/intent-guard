@@ -175,6 +175,7 @@ export {
   resolveDiffBase,
   resolveRunBases,
   resolveTrustBase,
+  stagedBase,
   type NamedCommit,
   type ResolvedBase,
 } from "./base-ref.js";
