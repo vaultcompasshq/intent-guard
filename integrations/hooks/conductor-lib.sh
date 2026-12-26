@@ -578,8 +578,8 @@ intent_guard_gate_args() {
   # not untracked build output in there, which would otherwise block every
   # stop for as long as it exists.
   if [[ "$base" == "$empty" ]]; then
-    # The gate's --base takes a three-dot range, which git refuses for the
-    # empty tree ("Invalid symmetric difference expression"). With nothing
+    # The gate's --base takes a commit and diffs from a merge base, and the
+    # empty tree is no commit and has none. With nothing
     # committed to compare against, every path goes through --paths.
     INTENT_GUARD_ALL_IN_PATHS=1
     if ! {

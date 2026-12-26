@@ -350,7 +350,10 @@ id", "refuses an id of the other length in a SHA-1 and in a SHA-256 repository",
 "uses one commit throughout when the refs move during the run", "a git call that
 fails is exit 2, never a missing ref", "refuses an empty value, a dash, a colon,
 a range, white space and a backslash", "refuses @, an upstream and a reflog
-position" and "refuses every suffix but parent steps and a peel to a commit" in `packages/skill/tests/base-name.test.ts`; and for the HEAD table
+position" and "refuses every suffix but parent steps and a peel to a commit", "an empty value is
+exit 2 in check and in report", "one name given to both flags is one commit, also
+when the ref moves in between" and "a tree that cannot be read in the comparison
+with HEAD is exit 2" in `packages/skill/tests/base-name.test.ts`; and for the HEAD table
 by "--trust-base: refused, by commit and by tree", "--base with --trust-base:
 refused, by commit and by tree", "--base alone: allowed, said on stderr, and
 --json stays one JSON document" and "the Stop hook still works when the session
@@ -362,6 +365,21 @@ name can show the other's commit; only a full commit id is safe there. Two
 remotes where one name begins with the other can write the same remote-tracking
 ref. `HEAD~1` on a pull request is a commit the pull request chose; it is for
 local use.
+
+## The change list covers every merge base, and only names it can tell apart
+
+`--base` lists the union of the diffs from every commit `git merge-base --all`
+gives to the head commit (`packages/skill/src/changed-paths.ts#basePaths`). No
+merge base is exit 2. git's output is read as bytes, and a name that is not valid
+UTF-8 is exit 2 with the name escaped, for `--staged` too
+(`packages/skill/src/changed-paths.ts#splitPaths`); `--paths` refuses a name that
+holds U+FFFD. In a shallow repository `--base` with `--trust-base` is exit 2
+(`packages/core/src/base-ref.ts#isShallow`), and `--base` alone says on stderr that
+the list may be incomplete (`packages/core/src/base-ref.ts#diffBaseNote`). Pinned
+by `packages/skill/tests/pull-request-change.test.ts` ("is the union over every
+merge base", "is could-not-run with no merge base at all", "is refused when a name
+in it is not valid UTF-8" and "is refused in a shallow repository with
+--trust-base, and a warning without").
 
 ## In pull-request mode the project directory is the one that was named
 
@@ -375,22 +393,32 @@ the ref is looked up) exit 2 is the answer when:
 - the project is in a submodule, by `git rev-parse
   --show-superproject-working-tree`. The directories above the submodule are
   first held to the rule in "A directory of ordinary files is never the
-  repository".
+  repository". A git directory under `.git/modules/` counts as a submodule too. A
+  `.git` in a parent directory does not: a clone or a worktree kept inside a
+  checkout is ordinary;
+- git cannot answer one of these questions.
 
-The Action walks its `project` input the same way before the tool starts, when
-the run has a trust base (`action.yml#runs.steps.run`). Without `--trust-base`
+The Action walks its `project` input before the tool starts, when the run has a
+trust base (`action.yml#runs.steps.run`), and refuses a symlink on it and any
+directory below the workspace root with a `.git` entry. Without `--trust-base`
 nothing changes.
 
 NOT claimed: that a linked working directory is always seen. When a CI runner
 starts the step inside a linked directory and `PWD` does not say so, the tool
-cannot tell. Name the project as an argument from the root of the checkout.
+cannot tell. Name the project as an argument from the root of the checkout. When
+the project is below the top of the repository and `PWD` does not name the working
+directory, one line on stderr names the directory that was judged
+(`packages/core/src/project-path.ts#judgedProjectNote`).
 
 Pinned by `packages/skill/tests/pull-request-change.test.ts` ("is refused when a
 link inside the checkout leads to it", "is refused through a link outside that
 leads to a link inside, and in a loop of links", "is accepted through links
 outside any repository, and with no PWD or another PWD", "is refused when it is a
-submodule, at its root and below it" and "is accepted in a linked worktree inside
-a bare repository") and by "refuses a project reached through a symlink in the
+submodule, at its root and below it", "is refused when its git directory is one
+git keeps for submodules", "is refused when git cannot say where it is", "is
+accepted as a clone of its own inside another checkout", "is named on stderr when
+it is below the top and PWD does not say how it was reached" and "is accepted in a
+linked worktree inside a bare repository") and by "refuses a project reached through a symlink in the
 checkout on a pull request" in `examples/validate-action.test.ts`.
 
 ## A trust-base read is by object id, and a failed read is not an absent file
@@ -404,7 +432,12 @@ cat-file blob` by the object id the listing gives
 the checkout is part of the read. A listed file that cannot be read, and an
 `ls-tree` that exits non-zero, are a `TrustBaseError`, which every CLI turns into
 exit 2; only a listing that succeeds and names nothing means the base carries no
-such file. Pinned by `packages/skill/tests/trust-base.test.ts`
+such file. A base `config.yaml` that is not a regular file is the same
+`ConfigError` as without `--trust-base`, and an archived contract that is not a
+regular file, not YAML or not a contract is one line and exit 2; pinned by
+"config.yaml is refused the way it is without --trust-base" and "an archived
+contract that cannot be used is one line and exit 2" in
+`packages/skill/tests/pull-request-change.test.ts`. Pinned by `packages/skill/tests/trust-base.test.ts`
 (describe block "a file named like a revision does not change a trusted read", "reads the
 base config, not the defaults, when the head adds a file named after it",
 "reads the base contract when the head adds a file named after it", "reads the
@@ -488,7 +521,7 @@ them as `--paths`, each as `./<path>`
 (`integrations/hooks/conductor-lib.sh#intent_guard_classify_paths`) so a leading
 `-` is not read as a flag, in arguments under
 `integrations/hooks/conductor-lib.sh#INTENT_GUARD_PATHS_CHUNK_BYTES` (96 KiB). With
-the empty tree as the baseline, where git refuses a three-dot range, every path
+the empty tree as the baseline, which `--base` cannot take, every path
 goes through `--paths` instead (`integrations/hooks/conductor-lib.sh#intent_guard_gate_args`). A git
 failure returns non-zero (`integrations/hooks/conductor-lib.sh#intent_guard_collect`),
 and so does a failed sort of the listings
@@ -512,6 +545,25 @@ three shapes a `--paths` entry cannot take: a comma, a backslash, and a
 trailing `/` (an untracked directory holding its own repository). A list
 longer than `integrations/hooks/conductor-lib.sh#intent_guard_paths_budget` (at most 256
 KiB) is the fourth (`integrations/hooks/conductor-lib.sh#intent_guard_gate_args`).
+
+A path whose name the gate cannot judge blocks every stop, on every route, with
+a message that says to rename the file
+(`integrations/hooks/conductor-lib.sh#intent_guard_name_reason`): a name that is
+not valid UTF-8, one that holds U+FFFD, and one with non-ASCII characters when
+there is no `iconv` to check it. Committed and staged names are checked too
+(`integrations/hooks/conductor-lib.sh#intent_guard_list_has_bad_name`). When one
+is found, every path goes through `--paths` for that stop, so the rest is still
+judged. Pinned by `packages/skill/tests/pull-request-change.test.ts` ("a staged
+and a committed name that is not valid UTF-8, with the other paths still
+judged", "a name that holds U+FFFD itself, untracked, staged and committed", "a
+non-ASCII name when there is no iconv to check it", "before the first commit too"
+and "names such a path as one the Stop hook cannot pass").
+
+The hooks read HEAD the way the CLI does
+(`integrations/hooks/conductor-lib.sh#intent_guard_head_commit`), and list
+committed work from every merge base. Pinned by "do not take a tag named HEAD for
+the commit" and "is the union in the Stop hook's own listing too" in the same file.
+
 The Stop check runs the gate on
 the rest and names each one on stderr.
 

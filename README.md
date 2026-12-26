@@ -256,7 +256,12 @@ below for which package version that tag actually installs.
 `fetch-depth: 0` is not optional on a pull request. Both `--base` and
 `--trust-base` resolve a branch the default shallow checkout does not fetch, and
 without it intent-guard exits 2 and the job fails rather than falling back to
-judging the head against itself.
+judging the head against itself. A shallow checkout that does have the base is
+exit 2 as well when both flags are given, because the merge base may be missing
+from it.
+
+With `--trust-base`, a project that is a submodule, or that is reached through a
+symlink inside the checkout, is refused with exit 2.
 
 The install step refuses npm older than **10.5.2**. Below that floor
 `npm audit signatures` reports a clean install of these packages as tampered,

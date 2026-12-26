@@ -475,7 +475,7 @@ correct --promote` (which records `source: user-correction`) can block.
 |------|---------|
 | `--project <root>` | target project |
 | `--staged` | auto-collect staged paths via `git diff --cached --name-only` |
-| `--base <ref>` | auto-collect paths changed since the merge base with `<ref>`, via `git diff --name-only <base commit>...<head commit>` |
+| `--base <ref>` | auto-collect paths changed since the merge base with `<ref>`, the union over every merge base when there are several |
 | `--trust-base <ref>` | pull-request mode: read every control input from `<ref>` |
 | `--paths a,b` | explicit changed paths |
 | `--signals "x,y"` | free-text descriptions of what changed (open vocabulary) |
@@ -597,14 +597,25 @@ Git lists paths relative to the **repository root**, not to `--project`. When
 repository root or write the budget globs repo-relative, or nothing will match
 (the wildcards themselves are listed under [Glob syntax](#glob-syntax)).
 
-It fails closed. An unknown ref, a directory that is not a repository, a shallow
-clone with no merge base, or a git that will not run all print one line to
+It fails closed. An unknown ref, a directory that is not a repository, a history
+with no merge base, or a git that will not run all print one line to
 stderr naming the ref and exit **2**. There is no silent fallback to an empty
 path set, because an empty set makes the gate pass.
 
-In GitHub Actions, `actions/checkout` fetches a single commit by default, so
-there is no merge base to diff against. Either check out with `fetch-depth: 0`,
-or fetch the base ref explicitly before running the gate:
+Branches merged in both directions can have several merge bases. The list is the
+union of the changes since each of them, so it can name a path that one merge
+base alone would not show.
+
+A changed path whose name is not valid UTF-8 is exit 2 for `--base` and
+`--staged`, with the name printed escaped: paths are compared as text, and two
+such names can read as one. `--paths` refuses a name that holds U+FFFD, which is
+what such a name has become by the time it is an argument. Rename the file.
+
+In a shallow repository the merge base may be missing, and git then uses another
+commit or none. With `--trust-base`, `--base` in a shallow repository is exit
+**2**. With `--base` alone the run goes on, and says on stderr that the list may
+be incomplete. In GitHub Actions, `actions/checkout` fetches a single commit by
+default, so check out with `fetch-depth: 0`:
 
 ```yaml
 - uses: actions/checkout@v7
@@ -759,14 +770,18 @@ a project directory reached through a symlink inside a git working tree is exit
 Name the directory itself, and run intent-guard for a submodule in that
 repository's own pull requests. A symlink outside any repository is fine. When a
 CI step starts inside a linked directory the tool may not be able to tell, so
-pass `--project` from the root of the checkout.
+pass `--project` from the root of the checkout. When the project is below the top
+of the repository and `PWD` does not name the working directory, the run says on
+stderr which directory it judged.
 
 **No contract on the base ref** is first adoption, not an attack. The gate
 reports no-contract exactly as it does outside pull-request mode, and names the
 head's contract as a proposal.
 
 It fails closed like `--base`: a ref that will not resolve, and a base
-`config.yaml` the schema refuses, each print one line and exit **2**. A missing
+`config.yaml` the schema refuses or that is not a regular file, each print one
+line and exit **2**. So does a `--previous-contract` archive at the base that is
+not a regular file, not YAML or not a contract. A missing
 base is never a reason to fall back to trusting the head.
 
 Outside pull-request mode, behaviour is unchanged except for the link refusal

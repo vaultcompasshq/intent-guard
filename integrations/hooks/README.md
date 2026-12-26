@@ -133,6 +133,14 @@ Requirements:
   route, since they reach the gate through `--staged` and `--base`. The comma
   and backslash test runs under `LC_ALL=C`, byte by byte, whatever the user's
   locale.
+- Names the gate cannot judge. Paths are compared as text, so a name that is not
+  valid UTF-8, or that holds U+FFFD, blocks every stop, whether the file is
+  untracked, unstaged, staged or committed in the session. So does a name with
+  non-ASCII characters when there is no `iconv` on `PATH` to check it. Rename the
+  file; staging it does not help. The other paths are still judged, through
+  `--paths` for that stop.
+- History with several merge bases between the baseline and `HEAD`: the change is
+  listed from every one of them.
 - When the session began before the repository's first commit, the baseline
   is the empty tree, which `--base` cannot take, so every changed path,
   committed and staged ones included, goes through `--paths`. A finding in
