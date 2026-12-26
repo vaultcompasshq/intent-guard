@@ -187,9 +187,12 @@ function explicitPathIssue(path: string): string | null {
  * ids the base was resolved to. A name is resolved here first, by the same
  * rule; the CLIs pass a base they have already resolved.
  *
- * Three dots, not two: a pull request is judged on what the branch added since
- * it forked, not on the difference between two tips, so commits that landed on
- * the base after the fork must not be attributed to the branch.
+ * From the merge base, not from the base: a pull request is judged on what the
+ * branch added since it forked, not on the difference between two tips, so
+ * commits that landed on the base after the fork must not be attributed to the
+ * branch. A history with merges in both directions can have several merge
+ * bases. git's own three-dot diff picks one and says nothing of the rest, so
+ * every one is diffed here and the list is the union.
  *
  * --no-renames because rename detection reports only a rename's destination.
  * Moving a file out of a protected directory would otherwise never name the
@@ -215,27 +218,47 @@ export function basePaths(projectRoot: string, base: string | ResolvedBase): str
     console.error(error.message);
     process.exit(2);
   }
-  try {
-    const out = gitBytes(projectRoot, [
-      "-c",
-      "core.quotePath=false",
-      "diff",
-      "--no-renames",
-      "--ignore-submodules=none",
-      "--name-only",
-      "-z",
-      `${resolved.commit}...${resolved.head}`,
-      // Ends the revisions. Without it a file named exactly like the range
-      // makes git refuse with "ambiguous argument", and the run exits 2.
-      "--",
-    ]);
-    return splitPaths(out, `the change since "${resolved.name}"`);
-  } catch (error) {
+  const cannotList = (why: string): never => {
     console.error(
-      `intent-guard: cannot list paths changed since base ref "${resolved.name}": ${gitFailureReason(error)}`,
+      `intent-guard: cannot list paths changed since base ref "${resolved.name}": ${why}`,
     );
     process.exit(2);
+  };
+  let mergeBases: string[] = [];
+  try {
+    mergeBases = gitBytes(projectRoot, ["merge-base", "--all", resolved.commit, resolved.head])
+      .toString("utf8")
+      .split("\n")
+      .filter((id) => id.length > 0);
+  } catch (error) {
+    // Exit 1 is git's answer for "none"; anything else is a failure.
+    if ((error as { status?: unknown }).status !== 1) cannotList(gitFailureReason(error));
   }
+  if (mergeBases.length === 0) cannotList(`${resolved.commit} and HEAD have no merge base`);
+  const listing = `the change since "${resolved.name}"`;
+  const paths = new Set<string>();
+  try {
+    for (const mergeBase of mergeBases) {
+      const out = gitBytes(projectRoot, [
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--no-renames",
+        "--ignore-submodules=none",
+        "--name-only",
+        "-z",
+        mergeBase,
+        resolved.head,
+        // Ends the revisions. Without it a file named exactly like one of them
+        // makes git refuse with "ambiguous argument", and the run exits 2.
+        "--",
+      ]);
+      for (const path of splitPaths(out, listing)) paths.add(path);
+    }
+  } catch (error) {
+    cannotList(gitFailureReason(error));
+  }
+  return [...paths];
 }
 
 /**
