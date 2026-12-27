@@ -623,7 +623,7 @@ default, so check out with `fetch-depth: 0`:
     fetch-depth: 0
 - name: Install intent-guard
   working-directory: ${{ runner.temp }}
-  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.13.1
+  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.14.0
 - name: Check the pull request
   working-directory: ${{ runner.temp }}
   env:

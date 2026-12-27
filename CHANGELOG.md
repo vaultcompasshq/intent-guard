@@ -7,6 +7,43 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.14.0] - 2027-01-03
+
+This is a minor release (1.14.0) under docs/release/stability-policy.md,
+not a patch, because it changes what is accepted and what a pull request is
+judged against. `--trust-base` and `--base` accept fewer names: a full
+commit id, a full ref name, a short name that is one branch and no tag, and
+`HEAD`, and every other spelling is exit 2 with a message that says what to
+pass. On a pull request the Action passes a commit id for both flags, and an
+open pull request goes red when the intent-guard rules on its base branch
+change, until it is updated from that branch. A project that is a submodule
+can no longer be judged from the outer repository's pull requests. The
+Action also refuses a `version` input below 1.14.0, on every event. The
+contract schema does not change, every contract that was valid stays valid,
+and no command or flag is removed. The ref shown in reports and JSON on a
+pull request is now a commit id.
+
+On the stability policy: its table gives a minor to new commands, flags and
+optional fields, and a major to removed commands, a breaking contract schema
+and a breaking programmatic API. This release removes nothing and leaves
+the schema alone, but it does refuse flag values and Action inputs that were
+accepted, and in `@vaultcompass/intent-guard-core` an empty `trustBase`
+name is refused where it meant ordinary mode and `readFileAtRef` throws
+where it returned null. Those are shipped in a minor, called out here and
+in bold below, because each one narrows what the gate can be told to trust.
+Read the bold entries under Changed and Fixed before upgrading.
+
+Upgrading from 1.13.1: a workflow that uses the Action on `pull_request`
+with the default checkout, `fetch-depth: 0` and no `base`, `trust-base` or
+`version` input needs no change, and its open pull requests have to be
+updated from the base branch after the intent-guard rules there change. A
+workflow or script that calls the CLI should pass
+`refs/remotes/origin/<base branch>` or a full commit id for both flags; the
+first entry under Changed lists every spelling that is now refused and what
+to pass instead. A workflow that sets the Action's `version` input below
+1.14.0 should remove the input or raise it. A project that is a submodule
+runs intent-guard in the submodule's own repository.
+
 ### Added
 
 - `pnpm dogfood:local`, a maintainer script that runs `check --paths` from the CLI built in the working tree over a checked-in corpus (changed paths from ten public commits, plus hand-written edges) and, with `--compare`, exits non-zero with a per-case difference when a verdict, a judged path or a message differs from the recorded baseline (issue 94). It installs nothing and only reads the corpus. Nothing shipped in the package changes.
@@ -16,6 +53,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - **`--trust-base` and `--base` accept fewer names, and each is resolved once, to a commit id.** Accepted: a full commit id, a full ref name (`refs/remotes/origin/main`), a short name that is one branch and no tag (`origin/main`, `main`), and `HEAD`, each with parent steps after it (`~1`, `^2`). Everything else is now exit 2 with a message that says what to pass. **If you pass one of these, change it:** a bare tag name (`v1.2.0` becomes `refs/tags/v1.2.0`), a shortened commit id or a `git describe` name (pass the full id), `FETCH_HEAD`, `ORIG_HEAD`, `@{u}` and reflog positions, `origin` alone, `heads/main` and `remotes/origin/main`. Also refused: an `origin/x` that exists only as a local branch (pass `refs/heads/origin/x`), and `refs/remotes/origin/HEAD` when it is not a symbolic ref. A name both a tag and a branch have is refused with both listed. An empty value is exit 2 (it was a usage error, exit 1). Reports and JSON still show the name you gave.
 - **`--base` together with `--trust-base` is refused, exit 2, when the base is `HEAD` or has `HEAD`'s tree**, as `--trust-base` already was. `--base` alone may still be `HEAD`, and the run now says so in one line on stderr.
 - **On a pull request the Action passes a commit id for both flags**: the commit GitHub merged the pull request onto, or the event's base commit when that merge is not checked out, and no longer whatever the base branch is when the job runs. If the contract, `config.yaml` or the contracts archive on the base branch has changed since, the step exits 2 and asks for the branch to be updated. **An open pull request goes red when the intent-guard rules on its base branch change, until it is updated from that branch.** The ref shown in reports and JSON is that commit id. A workflow that sets no `base` or `trust-base` input needs no change, and an explicit input means what it did.
+- **The Action refuses a `version` input below 1.14.0 on every event**, where it refused one below the gate the tag ships on a pull request only. 1.14.0 is the first gate with the checks above, and an older one chosen through the input would run without them. The validate step exits 1 and names both numbers. Remove the `version` input, since the default is the gate the tag ships, or raise it to 1.14.0 or newer. The pull-request rule is unchanged. A workflow that stays on an older Action tag is not affected.
+- SECURITY.md names 1.14.x as the supported minor.
 - The sample workflows pass `refs/remotes/origin/<base branch>` instead of `origin/<base branch>` for both flags.
 - The control files and archived contracts of the trust base are read by the object id the tree listing gives. The git calls that read the base or list the change ignore replace refs, graft files and the commit-graph file, in the CLI and in the session hooks.
 - `@vaultcompass/intent-guard-core`: `checkGate` and `buildConductorReport` take a `trustBase` that is a name or an already resolved base (`resolveRunBases`, `resolveTrustBase`). An empty `trustBase` name is refused; it used to mean ordinary mode. `readFileAtRef` throws when git cannot read, and returns null only for a path that is not a file at that ref.

@@ -148,7 +148,7 @@ step; [action.yml](./action.yml) is the full version.
 # program judges it. Never npx or pnpm dlx from inside the checkout.
 - name: Install intent-guard
   working-directory: ${{ runner.temp }}
-  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.13.1
+  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.14.0
 # The base branch name goes through env, never into the script text.
 - name: Check the pull request
   working-directory: ${{ runner.temp }}
@@ -297,6 +297,20 @@ be the one that contains the pull request. On an event with no pull request and 
 `trust-base` input, the action refuses a `project` in a repository nested in
 another one.
 
+**On every event, `version` may not be below `1.14.0`.** 1.14.0 is the first
+gate with the checks this action relies on: the closed list of names a base may
+be given, each resolved once to a commit id, and the check that the project
+directory is the one that was named. An older gate chosen through the `version`
+input would run without them, on a push or a schedule as much as on a pull
+request, so the validate step refuses it and nothing is run. On a pull request
+the bar is higher, as before: `version` may not be below the gate this action
+tag ships. The floor is a second constant in `action.yml` and does not move with
+each release. What it costs: a workflow that sets `version` below `1.14.0` and
+moves to this action tag fails at the validate step on every event, where it
+used to fail only on a pull request. The refusal names both numbers and says why.
+**Remove the `version` input, or raise it to `1.14.0` or newer.** A workflow
+that stays on an older action tag is not changed by this.
+
 The install step refuses npm older than **10.5.2**. Below that floor
 `npm audit signatures` reports a clean install of these packages as tampered,
 because the client's own bundled keys are stale. A major-only Node 22 is not
@@ -322,7 +336,7 @@ binary rather than about the change. Run this on `ubuntu-latest` or
 
 | Input | Default | What it does |
 |-------|---------|--------------|
-| `version` | `1.13.1` | Exact version of `@vaultcompass/intent-guard` to install: three dot-separated numbers with no leading zeros, nothing else (the exact pattern is in `action.yml`). A dist-tag is refused: with one, the program judging a pull request is whichever the registry served that morning. So is anything npm would read as a path rather than a version, such as a value starting with `.` or ending in `.tgz`. |
+| `version` | `1.14.0` | Exact version of `@vaultcompass/intent-guard` to install: three dot-separated numbers with no leading zeros, nothing else (the exact pattern is in `action.yml`). A dist-tag is refused: with one, the program judging a pull request is whichever the registry served that morning. So is anything npm would read as a path rather than a version, such as a value starting with `.` or ending in `.tgz`. A value below `1.14.0` is refused on every event, and on a pull request a value below this default is. |
 | `project` | `.` | Project root, relative to the workspace. No `..`, no absolute path, no leading `-`. |
 | `base` | *(from the event)* | Ref the changed paths are measured against. A full ref name or a full commit id; see [How a base is named](docs/cli-reference.md#how-a-base-is-named). On a `pull_request` event, the base commit, by id. It decides which paths are judged, never where the rules are read from; the action warns on a run that has one and no trust base. |
 | `paths` | *(empty)* | Explicit comma-separated paths instead of, or as well as, `base`. One line: a newline in the value is refused rather than read as another separator. |
@@ -376,7 +390,7 @@ pnpm intent-guard -- rules audit --project .
 
 ## Status
 
-**Version:** `1.13.1`: stable CLI/API on npm (`@vaultcompass/intent-guard*`); see [docs/release/stability-policy.md](./docs/release/stability-policy.md)  
+**Version:** `1.14.0`: stable CLI/API on npm (`@vaultcompass/intent-guard*`); see [docs/release/stability-policy.md](./docs/release/stability-policy.md)  
 **Repository:** https://github.com/vaultcompasshq/intent-guard (public, MIT)
 
 **Packages:** `packages/schema` · `packages/core` · `packages/skill` · `packages/cli`

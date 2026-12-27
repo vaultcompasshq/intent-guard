@@ -22,8 +22,8 @@ sentence is a record of a mutation run.
 The accepted shape is `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`.
 It is written in the input description at
 `action.yml#inputs.version.description`, and it is the match in
-`action.yml#runs.steps.validate`, made there once and then again in the
-pull-request check. The second match does not reuse `BASH_REMATCH` from the
+`action.yml#runs.steps.validate`, made there once and then again before the
+two version comparisons, the pull-request rule and the floor. The second match does not reuse `BASH_REMATCH` from the
 first: a comment beside it says the array is read again on purpose. A
 leading-zero form does not match, which is the point of `[1-9][0-9]*` rather
 than `[0-9]+`.
@@ -39,12 +39,12 @@ red when one of the version-shape lines is replaced by a commented copy" and
 in that file has its own `goes red when this line is replaced by a commented
 copy` test.
 
-The default is `1.13.1` at `action.yml#inputs.version.default`.
+The default is `1.14.0` at `action.yml#inputs.version.default`.
 
 ## On a pull request, `version` may not pin older than this tag's scanner
 
 `IG_TAG_SCANNER_MAJOR`, `IG_TAG_SCANNER_MINOR` and `IG_TAG_SCANNER_PATCH`
-are `1`, `13` and `1` in `action.yml#runs.steps.validate`. `IG_TAG_SCANNER`
+are `1`, `14` and `0` in `action.yml#runs.steps.validate`. `IG_TAG_SCANNER`
 is assembled from those three in the same step. The comparison that refuses an
 older pin (it sets `IG_PR_VERSION_OK`) and the error that names both versions
 are in that step too. The comparison runs only when `GITHUB_BASE_REF` is
@@ -58,6 +58,57 @@ comment above the constant in `action.yml#runs.steps.validate` says so. Self-tes
 inside this repository are the usual reason to reference it that way. The
 drift check pins the three assignment lines as executable lines, so a
 comment that repeats `IG_TAG_SCANNER_MINOR=5` does not keep the pin green.
+
+## On every event, `version` may not be below 1.14.0
+
+The pull-request rule above compares with the gate the tag ships and holds on
+one event. It leaves a push, a schedule or a manual run free to pin any
+published gate. 1.14.0 is the first gate that carries the checks the action
+relies on: the closed list of names `--base` and `--trust-base` accept, each
+resolved once to a commit id, and the check that the project directory is the
+one that was named. An older gate chosen through the `version` input runs
+without them, whatever the event. So `action.yml#runs.steps.validate` refuses
+a `version` below `IG_SCANNER_FLOOR` (1.14.0) on every event, and nothing is
+installed or run.
+
+- `IG_SCANNER_FLOOR_MAJOR`, `IG_SCANNER_FLOOR_MINOR` and
+  `IG_SCANNER_FLOOR_PATCH` are `1`, `14` and `0`. They are constants of their
+  own and do not move with each release. They are raised only when a release
+  adds a check an older gate must not be allowed to skip. A patch release
+  moves `IG_TAG_SCANNER_*` and leaves the floor, so after a 1.14.1 a push run
+  may pin 1.14.0 and a pull request may not.
+- The floor is never above the tag scanner. If it were, the `version` default
+  would be refused and every consumer with no `version` input would go red.
+- The comparison is accept-only-if (it sets `IG_FLOOR_OK`) and component by
+  component, for the reasons given in the comments on the pull-request rule,
+  and both comparisons read the same re-match of the input, which sits outside
+  the pull-request test.
+- It comes after the pull-request rule in the step. A pull request below the
+  tag scanner is answered by that rule, in its words, and the floor answers
+  every other event.
+- The refusal names the version asked for and the floor, says an older gate
+  would run without the checks, and gives both remedies: remove the `version`
+  input, or raise it to the floor or newer.
+
+What it costs: a workflow that pins a `version` below 1.14.0 and moves to an
+action tag at or above v1.14.0 fails at validate on every event, where it
+failed only on a pull request before. A workflow that stays on an older action
+tag is not reached: the floor is in `action.yml`, so it holds for the runs of
+this tag and later ones only. It does not cover the workflow file itself,
+which can still name an older action tag or drop the step, and a local-path
+reference reads the constant from the tree being judged, as for the rule
+above.
+
+Pinned by `examples/validate-action.test.ts` (describe block "action.yml
+validates its inputs, the gate floor on every event", "refuses a version below
+the floor off a pull request, and says why and what to do", "accepts the
+floor, the default and anything above it off a pull request", "does not move
+when the tag does", "is never above the gate this tag ships", "refuses when a
+comparison cannot be made, instead of letting the version through" and "writes
+the floor accept-only-if, after the pull-request rule"). 1.9.0 is among the
+refused versions: it sorts above 1.14.0 as text. The drift check pins the
+three assignment lines, `IG_FLOOR_OK=0` and the line that tests it, as
+executable lines.
 
 ## npm older than 10.5.2 is refused before install
 
@@ -111,7 +162,7 @@ publishing new packages; that same section still records that history,
 naming `IG_TAG_SCANNER` as 1.5.2 on the 1.5.3 tag. The installed
 version is the `version` input default (`action.yml#inputs.version.default`),
 the scanner constant in `action.yml#runs.steps.validate`, and the package
-version `1.13.1`, the `version` key of `package.json`,
+version `1.14.0`, the `version` key of `package.json`,
 `packages/cli/package.json`, `packages/core/package.json`,
 `packages/schema/package.json` and `packages/skill/package.json`. Whenever a future action-only tag moves
 `action.yml` without a package release, this section goes stale again the
