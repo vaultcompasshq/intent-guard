@@ -305,10 +305,9 @@ runs:
         # check above. That array does survive the `!` there, but a reader
         # repairing the shape check has no way to know the two comparisons
         # below are downstream of it, and a silently emptied capture would
-        # compare against zeroes and let everything through. The pattern is
-        # the same one deliberately, so the two cannot drift into disagreeing
-        # about what a version is. It sits outside the pull-request gate
-        # because both comparisons read it.
+        # compare against zeroes. The pattern is the same one deliberately, so
+        # the two cannot drift into disagreeing about what a version is. It
+        # sits outside the pull-request gate because both comparisons read it.
         if [[ ! "${IG_VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
           printf '::error::intent-guard: internal: %q passed the version shape check and then did not parse. Refusing rather than guessing.\n' "${IG_VERSION}"
           exit 1

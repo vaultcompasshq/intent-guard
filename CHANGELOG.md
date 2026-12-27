@@ -9,9 +9,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [1.14.0] - 2027-01-03
 
-This is a minor release (1.14.0) under docs/release/stability-policy.md,
-not a patch, because it changes what is accepted and what a pull request is
-judged against. `--trust-base` and `--base` accept fewer names: a full
+This release is numbered 1.14.0, a minor, as a stated exception to
+docs/release/stability-policy.md: by that policy's table part of it is a
+major, and the paragraph after this one says which part and why it ships as
+a minor anyway. It is not a patch, because it changes what is accepted and
+what a pull request is judged against. `--trust-base` and `--base` accept fewer names: a full
 commit id, a full ref name, a short name that is one branch and no tag, and
 `HEAD`, and every other spelling is exit 2 with a message that says what to
 pass. On a pull request the Action passes a commit id for both flags, and an
@@ -25,12 +27,29 @@ pull request is now a commit id.
 
 On the stability policy: its table gives a minor to new commands, flags and
 optional fields, and a major to removed commands, a breaking contract schema
-and a breaking programmatic API. This release removes nothing and leaves
-the schema alone, but it does refuse flag values and Action inputs that were
-accepted, and in `@vaultcompass/intent-guard-core` an empty `trustBase`
-name is refused where it meant ordinary mode and `readFileAtRef` throws
-where it returned null. Those are shipped in a minor, called out here and
-in bold below, because each one narrows what the gate can be told to trust.
+and a breaking programmatic API. This release does not fit the minor row:
+
+- Exported functions of `@vaultcompass/intent-guard-core` change in a
+  breaking way. `checkGate`, and `buildConductorReport` with it, refuse an
+  empty `trustBase` name, which used to mean ordinary mode, and
+  `readFileAtRef` throws where it returned null. By the table that is a
+  breaking programmatic API, and the release would be a major.
+- The spellings of `--base` and `--trust-base` that are now refused, and
+  the Action's `base` and `trust-base` inputs that carry them, are refused
+  with no release that warned first. The policy's Deprecation section gives
+  a deprecated flag one minor release of warnings; no flag is removed here,
+  so the table does not name this case, but the warning step was skipped.
+
+It ships as a minor anyway, and the policy is not changed to fit it. These
+are security fixes: each one narrows what the gate can be told to trust. A
+major would leave every caret range (`^1.13.1`) and every pin to the 1.x
+line on versions without them. Nothing else departs from the policy: no
+command or flag is removed and the contract schema is untouched.
+
+What a caller of the core API must do: for ordinary mode, leave `trustBase`
+out or pass `undefined`, never an empty string; and catch what
+`readFileAtRef` throws when git cannot read, taking null to mean only that
+the path is not a file at that ref. Both changes are in bold under Changed.
 Read the bold entries under Changed and Fixed before upgrading.
 
 Upgrading from 1.13.1: a workflow that uses the Action on `pull_request`
@@ -50,14 +69,33 @@ runs intent-guard in the submodule's own repository.
 
 ### Changed
 
-- **`--trust-base` and `--base` accept fewer names, and each is resolved once, to a commit id.** Accepted: a full commit id, a full ref name (`refs/remotes/origin/main`), a short name that is one branch and no tag (`origin/main`, `main`), and `HEAD`, each with parent steps after it (`~1`, `^2`). Everything else is now exit 2 with a message that says what to pass. **If you pass one of these, change it:** a bare tag name (`v1.2.0` becomes `refs/tags/v1.2.0`), a shortened commit id or a `git describe` name (pass the full id), `FETCH_HEAD`, `ORIG_HEAD`, `@{u}` and reflog positions, `origin` alone, `heads/main` and `remotes/origin/main`. Also refused: an `origin/x` that exists only as a local branch (pass `refs/heads/origin/x`), and `refs/remotes/origin/HEAD` when it is not a symbolic ref. A name both a tag and a branch have is refused with both listed. An empty value is exit 2 (it was a usage error, exit 1). Reports and JSON still show the name you gave.
+- **`--trust-base` and `--base` accept fewer names, and each is resolved once, to a commit id.** Accepted: a full commit id, a full ref name (`refs/remotes/origin/main`), a short name that is one branch and no tag (`origin/main`, `main`), and `HEAD`, each with parent steps after it (`~1`, `^2`). Everything else is now exit 2 with a message that says what to pass. Reports and JSON still show the name you gave. **If you pass one of these, change it.** This is every spelling the two flags refuse, with an example of each:
+  - A bare tag name: `v1.2.0`. Pass `refs/tags/v1.2.0`.
+  - A shortened commit id: `3f2a91c`. Pass the full id.
+  - A `git describe` name: `v1.2.0-3-g3f2a91c`. Pass the full commit id.
+  - `FETCH_HEAD`, `ORIG_HEAD`, `MERGE_HEAD`, `CHERRY_PICK_HEAD` and every other name in capitals that ends in `_HEAD`. Pass the full commit id; `git rev-parse FETCH_HEAD` prints it.
+  - `@` alone. Pass `HEAD`.
+  - Anything with `@{` in it, which covers upstreams and reflog positions: `@{u}`, `main@{upstream}`, `main@{1}`, `@{-1}`.
+  - The name of a remote alone: `origin`. Pass `refs/remotes/origin/main`.
+  - A name that starts with `heads/`, `tags/` or `remotes/`: `heads/main`, `tags/v1.2.0`, `remotes/origin/main`. Put `refs/` in front.
+  - A short branch name that only a remote has in this checkout: `main` where there is `refs/remotes/origin/main` and no local branch `main`. Pass `refs/remotes/origin/main`.
+  - A name written like a remote branch that is a local branch only: `origin/x` where the one match is `refs/heads/origin/x`. Pass `refs/heads/origin/x` if that branch is the one you mean.
+  - `origin/HEAD` or `refs/remotes/origin/HEAD` when it is an ordinary ref and not a symbolic one. Pass the full ref name of the branch.
+  - A short name more than one ref has: `release` where both `refs/heads/release` and `refs/tags/release` exist. The message lists them; pass the full ref name of one.
+  - A range, or anything else with `..` in it: `main..HEAD`, `origin/main...HEAD`.
+  - Anything with a colon in it: `main:config.yaml`, `:/fix typo`.
+  - Anything after the name other than parent steps (`~1`, `^2`) and `^{commit}`: `v1.2.0^{}`, `main^{tree}`, `main^{/fix}`, `main^@`, `main^!`.
+  - A name that starts with a dash: `-main`.
+  - A name with a blank, a control character or a backslash in it: `origin/ main`, `origin\main`.
+  - A commit id of the other hash length: 64 hex digits in a repository whose commit ids have 40, or 40 where they have 64.
+  - An empty value: `--base ""`. It was a usage error, exit 1, and is now exit 2.
 - **`--base` together with `--trust-base` is refused, exit 2, when the base is `HEAD` or has `HEAD`'s tree**, as `--trust-base` already was. `--base` alone may still be `HEAD`, and the run now says so in one line on stderr.
 - **On a pull request the Action passes a commit id for both flags**: the commit GitHub merged the pull request onto, or the event's base commit when that merge is not checked out, and no longer whatever the base branch is when the job runs. If the contract, `config.yaml` or the contracts archive on the base branch has changed since, the step exits 2 and asks for the branch to be updated. **An open pull request goes red when the intent-guard rules on its base branch change, until it is updated from that branch.** The ref shown in reports and JSON is that commit id. A workflow that sets no `base` or `trust-base` input needs no change, and an explicit input means what it did.
 - **The Action refuses a `version` input below 1.14.0 on every event**, where it refused one below the gate the tag ships on a pull request only. 1.14.0 is the first gate with the checks above, and an older one chosen through the input would run without them. The validate step exits 1 and names both numbers. Remove the `version` input, since the default is the gate the tag ships, or raise it to 1.14.0 or newer. The pull-request rule is unchanged. A workflow that stays on an older Action tag is not affected.
 - SECURITY.md names 1.14.x as the supported minor.
 - The sample workflows pass `refs/remotes/origin/<base branch>` instead of `origin/<base branch>` for both flags.
 - The control files and archived contracts of the trust base are read by the object id the tree listing gives. The git calls that read the base or list the change ignore replace refs, graft files and the commit-graph file, in the CLI and in the session hooks.
-- `@vaultcompass/intent-guard-core`: `checkGate` and `buildConductorReport` take a `trustBase` that is a name or an already resolved base (`resolveRunBases`, `resolveTrustBase`). An empty `trustBase` name is refused; it used to mean ordinary mode. `readFileAtRef` throws when git cannot read, and returns null only for a path that is not a file at that ref.
+- **`@vaultcompass/intent-guard-core`: an empty `trustBase` name is refused, and `readFileAtRef` throws when git cannot read.** `checkGate` and `buildConductorReport` take a `trustBase` that is a name or an already resolved base (`resolveRunBases`, `resolveTrustBase`). An empty `trustBase` name used to mean ordinary mode; leave the option out or pass `undefined` for that. `readFileAtRef` returns null only for a path that is not a file at that ref, where it returned null for every failure.
 - The CI gate pin and the intent-guard devDependency move to intent-guard 1.13.1, and the README Action example pins the v1.13.1 commit.
 - The guardrails job in CI runs the conductor Action at v1.3.1 (from v1.2.0), and the other family devDependencies move to what that release defaults to: conductor 1.3.1, dep-guard 0.23.1 and vault-guard 1.15.4. Nothing shipped in the package changes.
 - The guardrails job in CI runs the conductor Action at v1.4.0 (from v1.3.1), the conductor devDependency moves to 1.4.0, and the vault-guard devDependency moves to 1.15.5, one patch past the 1.15.4 that conductor 1.4.0 defaults to. dep-guard stays at 0.23.1. Nothing shipped in the package changes.
