@@ -293,8 +293,9 @@ With `--trust-base`, a project that is a submodule, or that is reached through a
 symlink inside the checkout, is refused with exit 2. A checkout below the
 workspace root (`actions/checkout` with `path: src`, then `project: src`) is fine,
 also when another checkout is at the root: the repository the project is in has to
-be the one that contains the pull request. On an event with no pull request, the
-action refuses a `project` in a repository nested in another one.
+be the one that contains the pull request. On an event with no pull request and a
+`trust-base` input, the action refuses a `project` in a repository nested in
+another one.
 
 The install step refuses npm older than **10.5.2**. Below that floor
 `npm audit signatures` reports a clean install of these packages as tampered,
