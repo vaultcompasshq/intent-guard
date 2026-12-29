@@ -1306,8 +1306,27 @@ match when both of these hold:
   prefix of it with at most
   `packages/core/src/tokenize.ts#MAX_STEM_LEFTOVER` characters left over;
 - the rule has two or more words that are not in
-  `packages/core/src/tokenize.ts#UNCOUNTED_WORDS`, a list of action words and
-  generic nouns. That list is read for this count and nowhere else.
+  `packages/core/src/tokenize.ts#UNCOUNTED_WORDS`, a closed list of leftover
+  negation and modal words, action words and generic nouns. That list is read
+  for this count and nowhere else. So "Authentication cannot change" and
+  "Authentication will not change" have one counted word and still block.
+
+Any word outside that list counts, whether or not it names a second thing, so
+right blocks are lost: "Do not migrate authentication" and "Do not change the
+authentication service" pass on `src/auth/session.ts`. The known ones are
+listed as costs in the README, the CHANGELOG and docs/cli-reference.md, and
+pinned by the first title below.
+
+A match this lowers is not silent. The `lowered_loose_word` field of
+`packages/core/src/drift.ts#DriftFinding` holds the rule word, on that finding
+and no other, and when the run passes
+`packages/skill/src/check-cli.ts` prints one line for each from
+`packages/core/src/format-drift.ts#loweredMatchLines`: the rule, the changed
+paths and `protected_paths` as the way to block. A run that blocks prints what
+it did before, so one blocked by the budget or the contract state while the
+drift action is `proceed` names no lowered finding in text. An out_of_scope
+match that is also file-name-only is partial without the cap and is not
+marked.
 
 The first condition is directional on purpose. In `billingservice` the
 evidence is the whole of "billing", so "billing totals" stays strong; in
@@ -1332,26 +1351,40 @@ One exact word of a two-word rule is still strong: "Never add a runtime
 dependency" blocks on a directory named `runtime`. That is the second question
 of issue 227 and is not decided.
 
-Pinned by `packages/core/tests/match-strength.test.ts`: "reports a critical
+Pinned by `packages/core/tests/match-strength.test.ts`: "no longer blocks, and
+says which word was loose: %s against %s", "marks only a match this rule
+lowered", "reports a critical
 constraint as possible and does not block: %s against %s", "reports an
 out_of_scope item as possible and does not block: %s against %s", "does not
 block on the out_of_scope item extract drafts from the ask of issue 227",
 "applies whatever strong_coverage is set to", "still blocks a critical
 constraint on %s: %s against %s", "still blocks an out_of_scope item on %s: %s
 against %s", "keeps the block of a critical constraint: %s against %s", "keeps
-the block of an out_of_scope item: %s against %s", "counts no action word and
-no generic noun, in any listed form, wherever it stands", "counts only words
+the block of an out_of_scope item: %s against %s", "counts no action word,
+generic noun or leftover negation, in any listed form, wherever it stands",
+"counts only words
 left after in_scope subtraction", "still blocks a constraint and an
 out_of_scope item that name the changed file: %s against %s", "still blocks an
 out_of_scope item that writes out the changed path", "does not count a
 constraint noise word as a second piece of evidence", "sets a leading %s
 aside, so a rule with one word after it still blocks" and "only narrows: over
 the dogfood corpus and these pairs, no finding appears, disappears or gets
-stronger". Mutations run on 2026-12-24 against that file: a stem leftover of 1
+stronger". Mutations run on 2026-12-24 against that file as it was then: a
+stem leftover of 1
 turns 3 red, and of 5 turns 2 red; reading a rule word anywhere in the path
 word as close turns 2 red, and only an equal one 17; no slash-path exemption
 for an out_of_scope item turns 1 red; no named-file exemption for a constraint
-turns 2 red; an empty `UNCOUNTED_WORDS` turns 65 red.
+turns 2 red; an empty `UNCOUNTED_WORDS` turns 65 red. On 2026-12-29, taking
+"can" out of `UNCOUNTED_WORDS` turns 3 red, and so does taking "will" out.
+
+The text output is pinned by `packages/skill/tests/lowered-match-text.test.ts`,
+which runs the built CLI: "names the rule, the staged path and the way to
+block, on an ok run", "prints one line per lowered rule, an out_of_scope item
+included, and only the paths that matched", "carries the loose word in --json
+and prints no text", "prints only the ok line when nothing was lowered, a
+partial match included" and "leaves a blocked run as it was: the finding is in
+the drift list, or not printed when only the budget blocks". Not printing the
+lines turns 5 of its 8 tests red (2026-12-29).
 
 ## SKILL.md commands run from an installed package
 

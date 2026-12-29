@@ -216,6 +216,7 @@
               {
                 "category": "constraint_violation",
                 "fingerprint": "b56161964db085e7b1f8fd6f38ecf6cf173cb6dffc3158d1a9b6fbbe692fab24",
+                "lowered_loose_word": "authentication",
                 "matched": [
                   "authentication"
                 ],

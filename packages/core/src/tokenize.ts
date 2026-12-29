@@ -300,18 +300,22 @@ export function matchStrength(
 }
 
 /** The matched tokens that can count: no stopword, and none of `extraNeverEvidence`. */
-function evidenceTokens(matched: string[], extraNeverEvidence?: ReadonlySet<string>): string[] {
+export function evidenceTokens(matched: string[], extraNeverEvidence?: ReadonlySet<string>): string[] {
   return matched.filter((token) => !STOPWORDS.has(token) && !extraNeverEvidence?.has(token));
 }
 
 // Words that do not count toward the two words capLoneContainedWord needs:
-// action words, which say what is prohibited and not what it is prohibited on
+// negation and modal words left inside a rule ("Authentication can't change"
+// leaves "can"; only a leading one is stripped by prohibitedSubject), action
+// words, which say what is prohibited and not what it is prohibited on
 // ("modify authentication" names one thing), and generic nouns ("the
 // authentication flow"). Used for that count only: every word here is still a
 // token everywhere else, for matching, coverage and in_scope subtraction.
-// "change", "changes", "changed", "code" and "modules" are not here because
-// they are in STOPWORDS or GENERIC_TOKENS and never become tokens.
+// "must", "should", "never", "change", "changes", "changed", "code" and
+// "modules" are not here because they are in STOPWORDS or GENERIC_TOKENS and
+// never become tokens.
 const UNCOUNTED_WORDS = new Set([
+  "cannot", "can", "will", "won", "don", "doesn", "shouldn", "mustn", "may", "ever",
   "changing",
   "modify", "modifies", "modified", "modifying", "modification", "modifications",
   "touch", "touches", "touched", "touching",

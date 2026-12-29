@@ -6,6 +6,7 @@ import {
   formatDriftMessage,
   loadConfig,
   loadTrustedControls,
+  loweredMatchLines,
   readArchivedContract,
   readArchivedContractAtRef,
   readContract,
@@ -296,6 +297,11 @@ if (args.json) {
   for (const line of warningLines()) console.log(line);
   if (result.drift && result.drift.action !== "proceed") {
     console.log(`  drift: ${result.drift.action} (${result.drift.overall}/100)`);
+  }
+  // A match lowered from strong is a rule that may have blocked before issue
+  // 227. The hook and the Action read this text, not the JSON.
+  if (result.drift) {
+    for (const line of loweredMatchLines(result.drift, changedPaths)) console.log(`  ${line}`);
   }
   if (crossSession && crossSession.previous.action !== "proceed") {
     console.log(

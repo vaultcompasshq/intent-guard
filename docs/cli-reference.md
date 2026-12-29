@@ -89,23 +89,56 @@ against `superuser` are loose.
 evidence for a `strong` match is one loosely contained word, and the rule has
 two or more counted words, the match is recorded as `partial` instead. "Do not
 change the authentication backends" against `django/contrib/auth/hashers.py`
-is reported as possibly at risk and scores 0; against
+is a possible match and scores 0; against
 `django/contrib/auth/backends.py` two words match and it blocks. Not counted,
 anywhere in the rule:
 
-- words the tokenizer drops, such as "change" and "code";
+- words the tokenizer drops, such as "change", "code", "must", "should" and
+  "never";
 - words shared with `in_scope`;
+- negation and modal words left inside a rule: cannot, can (from "can't"),
+  will, won't, don't, doesn't, shouldn't, mustn't, may, ever;
 - action words in their usual forms: modify and modification, touch, edit,
   alter, update, rewrite, remove, delete, refactor, weaken, disable, bypass,
   break, replace, regenerate;
 - generic nouns, singular or plural: flow, logic, system, module, layer,
   handling, behavior, path.
 
-"Do not modify authentication", "Authentication must not be modified" and "Do
-not change the authentication flow" therefore have one counted word and still
-block on `src/auth/session.ts`. Any other second word counts: "Do not change
-authorization rules" against `src/auth/policy.ts` only warns. To block on a
-directory whatever the wording, use `protected_paths`. A rule that names the
+"Do not modify authentication", "Authentication must not be modified",
+"Authentication cannot change", "Authentication will not change" and "Do not
+change the authentication flow" therefore have one counted word and still block on `src/auth/session.ts`.
+
+A lowered match is still reported. When the run passes, `check` prints one
+line for each in text mode, under the ok line:
+
+```text
+  lowered: possible critical constraint at risk: "Do not change the authentication backends" (matched: authentication). Changed path: django/contrib/auth/hashers.py. One word of the rule matched only loosely, as part of a longer word, which does not block. To block changes there, add the path to budget.protected_paths in the contract.
+```
+
+It lists up to three paths and counts the rest, or says the match came from
+`--signals`. In JSON the finding carries `lowered_loose_word`, the rule word
+that matched, next to `strength: "partial"`; no other finding has that field.
+A finding that is partial for another reason (low coverage, a file-name
+keyword) is in the JSON and in `report`, and is not printed by a passing
+`check`. A run that blocks prints what it always did: the drift list, lowered
+findings included, or no drift findings when the budget or the contract
+blocks and the drift action is `proceed`.
+
+**What this rule costs.** Any second word outside the lists above counts,
+whether or not it names a second thing, so these rules no longer block on a
+loose match:
+
+| Rule | Changed path |
+|------|--------------|
+| "Do not change payments or authentication" | `src/auth/session.ts` |
+| "Do not migrate authentication", "Do not rename authentication", "Protect authentication" | `src/auth/session.ts` |
+| "Do not change the authentication service", "Do not change the authentication middleware" | `src/auth/session.ts` |
+| "Do not change AuthenticationProvider" (camelCase is two words) | `src/auth/session.ts` |
+| "Do not change authorization rules" | `src/auth/policy.ts` |
+| "Do not change the administration panel" | `src/admin/users.ts` |
+| "Do not change the cryptography primitives" | `src/crypto/aes.ts` |
+
+To block on a directory whatever the wording, use `protected_paths`. A rule that names the
 changed file, under the closed file-name rule or the safety net below, or that
 writes out a slash path the change touches, is not affected. This applies to
 constraints and to out_of_scope items, whatever `strong_coverage` is set to,

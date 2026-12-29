@@ -51,13 +51,30 @@ other evidence (a directory, a path the item writes out, a word naming the
 file exactly, such as `Dockerfile` or `.env.local`) keeps the full strength,
 subject to the next rule. Constraints are never demoted for a file name.
 
-For constraints and out_of_scope items alike, a lone word that matches only
-by being part of another is reported as possible and not counted when the
-rule names something else too: "Do not change the authentication backends"
-against `auth/hashers.py`. "Do not modify authentication" names one thing and
-still blocks there. The hook and the Action pass no
-signals, so there a path is the only evidence. See
-[the drift rules](docs/cli-reference.md#unified-intent-guard).
+For constraints and out_of_scope items alike, a match that rests on one word
+found only as part of a longer one (`auth` in "authentication") does not block
+when the rule has a second word that counts: "Do not change the authentication
+backends" against `auth/hashers.py`. A passing `check` prints a `lowered:`
+line naming the rule and the path, and the JSON finding carries
+`lowered_loose_word`. Negations, common action words ("modify", "remove") and
+generic nouns ("flow", "logic") do not count, so "Do not modify
+authentication", "Authentication cannot change" and "Authentication will not
+change" still block there.
+
+Any other second word counts, whether or not it names a second thing. These
+rules no longer block on a loose match; use `protected_paths` to block on the
+directory whatever the wording:
+
+- against `src/auth/session.ts`: "Do not change payments or authentication",
+  "Do not migrate authentication", "Do not rename authentication", "Protect
+  authentication", "Do not change the authentication service" (or "middleware"), "Do not change
+  AuthenticationProvider";
+- against `src/auth/policy.ts`: "Do not change authorization rules";
+- against `src/admin/users.ts`: "Do not change the administration panel";
+- against `src/crypto/aes.ts`: "Do not change the cryptography primitives".
+
+The hook and the Action pass no signals, so there a path is the only
+evidence. See [the drift rules](docs/cli-reference.md#unified-intent-guard).
 
 What it does not do is read the diff. It sees which files a change touched,
 never what changed inside them, so work that stays within the approved paths

@@ -14,6 +14,7 @@ import {
   CONSTRAINT_NOISE_TOKENS,
   capLoneContainedWord,
   discriminatingTokens,
+  evidenceTokens,
   mentionsChangedBasename,
   namesChangedFile,
   intersectingTokens,
@@ -88,6 +89,14 @@ export interface DriftFinding {
    * prefix, which is documented as unstable.
    */
   advisory?: true;
+  /**
+   * The rule word whose loose match was all the evidence, when that lowered
+   * the finding from strong to partial (capLoneContainedWord): the finding
+   * would have counted otherwise, or been advisory for a prose source. Absent
+   * on every other finding, a partial one for any other reason included. Not
+   * part of the fingerprint.
+   */
+  lowered_loose_word?: string;
 }
 
 export interface DriftScore {
@@ -283,6 +292,7 @@ export function scoreDrift(
     matched: string[],
     strength?: "strong" | "partial",
     advisory?: true,
+    loweredLooseWord?: string,
   ): void => {
     details.push({
       fingerprint: findingFingerprint({
@@ -296,6 +306,7 @@ export function scoreDrift(
       matched,
       ...(strength ? { strength } : {}),
       ...(advisory ? { advisory } : {}),
+      ...(loweredLooseWord ? { lowered_loose_word: loweredLooseWord } : {}),
     });
   };
 
@@ -333,14 +344,13 @@ export function scoreDrift(
         ? "strong"
         : matchStrength(discriminating, matched, thresholds);
     if (coverageStrength === "none") continue;
-    const namesFile = namesAChangedFile(item);
     // An item that writes out a path or names the changed file has more
     // evidence than the one word, so the cap on a lone contained word is not
-    // for it.
-    const fullStrength =
-      slashHits.length > 0 || namesFile
-        ? coverageStrength
-        : capLoneContainedWord(coverageStrength, discriminating, matched, target);
+    // for it. The path is tested first, because reading file names is slow.
+    const namesPath = slashHits.length > 0 || namesAChangedFile(item);
+    const fullStrength = namesPath
+      ? coverageStrength
+      : capLoneContainedWord(coverageStrength, discriminating, matched, target);
     // Path matches are preferred over file-name keywords, for out_of_scope
     // items only. When the changed file's own name is the SOLE evidence
     // ("SyncStatus.tsx" against "Do not change sync"), the finding is
@@ -350,8 +360,7 @@ export function scoreDrift(
     // under the mentionsChangedBasename safety net, a signal) and the full
     // strength counts, name tokens included.
     const otherEvidence =
-      slashHits.length > 0 ||
-      namesFile ||
+      namesPath ||
       (discriminating.size > 0 &&
         outOfScopeTouch(discriminating, beyondName, beyondNameSegs).length > 0);
     const nameOnly = !otherEvidence;
@@ -373,6 +382,9 @@ export function scoreDrift(
         : `Out-of-scope touched: "${item}" (matched: ${matched.join(", ")})`,
       matched,
       strength,
+      undefined,
+      // A file-name-only match is partial with or without the cap.
+      !nameOnly && fullStrength !== coverageStrength ? evidenceTokens(matched)[0] : undefined,
     );
   }
   const scopeCreep = Math.min(100, scopeHits * 40);
@@ -449,6 +461,9 @@ export function scoreDrift(
       matched,
       strength,
       capped ? true : undefined,
+      strength !== coverageStrength
+        ? evidenceTokens(matched, CONSTRAINT_NOISE_TOKENS)[0]
+        : undefined,
     );
   }
 

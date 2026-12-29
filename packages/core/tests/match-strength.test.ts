@@ -560,8 +560,57 @@ describe("one loosely contained word of a longer rule", () => {
         message: `possible critical constraint at risk: "${rule}" (matched: ${word})`,
         matched: [word],
         strength: "partial",
+        lowered_loose_word: word,
       },
     ]);
+  });
+
+  // Blocks given up, some of them right ones: any second word that is not in
+  // UNCOUNTED_WORDS counts. README and docs/cli-reference.md list these as
+  // costs, so a change here is a change there.
+  const GIVEN_UP: [string, string, string][] = [
+    ["Do not change payments or authentication", "src/auth/session.ts", "authentication"],
+    ["Do not migrate authentication", "src/auth/session.ts", "authentication"],
+    ["Do not rename authentication", "src/auth/session.ts", "authentication"],
+    ["Protect authentication", "src/auth/session.ts", "authentication"],
+    ["Do not change the authentication service", "src/auth/session.ts", "authentication"],
+    ["Do not change the authentication middleware", "src/auth/session.ts", "authentication"],
+    ["Do not change authorization rules", "src/auth/policy.ts", "authorization"],
+    ["Do not change the administration panel", "src/admin/users.ts", "administration"],
+    ["Do not change the cryptography primitives", "src/crypto/aes.ts", "cryptography"],
+    // camelCase splits into two counted words.
+    ["Do not change AuthenticationProvider", "src/auth/session.ts", "authentication"],
+  ];
+
+  it.each(GIVEN_UP)("no longer blocks, and says which word was loose: %s against %s", (rule, path, word) => {
+    for (const judged of [asConstraint(rule), asOutOfScope(rule)]) {
+      const result = scoreDrift(judged, { changedPaths: [path] });
+      expect(result.action).toBe("proceed");
+      expect(result.finding_details.map((f) => [f.strength, f.lowered_loose_word])).toEqual([["partial", word]]);
+    }
+  });
+
+  it("marks only a match this rule lowered", () => {
+    const marks = (judged: IntentContract, path: string) =>
+      scoreDrift(judged, { changedPaths: [path] }).finding_details.map((f) => [
+        f.strength,
+        "lowered_loose_word" in f,
+      ]);
+    // Strong.
+    expect(marks(asConstraint("Do not modify authentication"), "src/auth/a.ts")).toEqual([["strong", false]]);
+    // Partial by coverage: one word of three.
+    expect(marks(asConstraint("Do not change the authentication backend adapters"), "src/auth/a.ts")).toEqual([
+      ["partial", false],
+    ]);
+    // Partial by the file-name keyword rule, which held before this one.
+    expect(marks(asOutOfScope("Do not change the authentication backends"), "src/auth.ts")).toEqual([
+      ["partial", false],
+    ]);
+    // The evidence word, not the constraint noise word matched beside it.
+    expect(
+      scoreDrift(asConstraint("Do not change the hook authentication"), { changedPaths: ["src/hooks/auth.ts"] })
+        .finding_details[0].lowered_loose_word,
+    ).toBe("authentication");
   });
 
   it.each(NARROWED)("reports an out_of_scope item as possible and does not block: %s against %s", (rule, path, word) => {
@@ -653,6 +702,19 @@ describe("one loosely contained word of a longer rule", () => {
     ["Modifying authentication", "src/auth/session.ts"],
     ["> Do not modify authentication", "src/auth/session.ts"],
     ["[ ] Do not modify authentication", "src/auth/session.ts"],
+    // Negation and modal words left inside a rule: "can't" leaves "can".
+    ["Authentication cannot change", "src/auth/session.ts"],
+    ["Authentication can't change", "src/auth/session.ts"],
+    ["Authentication won't change", "src/auth/session.ts"],
+    ["Authentication won\u2019t change", "src/auth/session.ts"],
+    ["Authentication will not change", "src/auth/session.ts"],
+    ["We don't change authentication", "src/auth/session.ts"],
+    ["Authentication doesn't change", "src/auth/session.ts"],
+    ["Authentication shouldn't change", "src/auth/session.ts"],
+    ["Authentication mustn't change", "src/auth/session.ts"],
+    ["Authentication may not change", "src/auth/session.ts"],
+    ["Authentication should not ever change", "src/auth/session.ts"],
+    ["Authentication must never change", "src/auth/session.ts"],
   ];
   // The word is only in the file's own name, so as an out_of_scope item these
   // were partial before issue 227 too (the file-name keyword rule).
@@ -682,7 +744,7 @@ describe("one loosely contained word of a longer rule", () => {
     },
   );
 
-  it("counts no action word and no generic noun, in any listed form, wherever it stands", () => {
+  it("counts no action word, generic noun or leftover negation, in any listed form, wherever it stands", () => {
     const words = `
       modify modifies modified modifying modification modifications
       touch touches touched touching edit edits edited editing
@@ -695,6 +757,7 @@ describe("one loosely contained word of a longer rule", () => {
       regenerate regenerates regenerated regenerating
       flow flows logic system systems module layer layers handling
       behavior behaviors behaviour behaviours path paths
+      cannot can will won don doesn shouldn mustn may must should never ever
       change changes changed changing code modules`.trim().split(/\s+/);
     const blocks = (rule: string) =>
       scoreDrift(asConstraint(rule), { changedPaths: ["src/auth/session.ts"] }).action === "soft_block";
@@ -827,6 +890,7 @@ describe("one loosely contained word of a longer rule", () => {
     expect(contracts.length).toBeGreaterThan(10);
     const pairs = [
       ...NARROWED,
+      ...GIVEN_UP,
       ...KEPT.map(([, rule, path]) => [rule, path]),
       ...RULE_WORD_IS_PREFIX,
       ...ONE_COUNTED_WORD,
