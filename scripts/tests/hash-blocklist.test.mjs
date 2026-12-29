@@ -26,7 +26,7 @@ describe("hygiene hash blocklists", () => {
   it("keeps the two copies equal", () => {
     const portfolio = bannedHashes("scripts/validate-no-portfolio-names.mjs");
     const lint = bannedHashes("scripts/check-public-hygiene.mjs");
-    expect(portfolio).toHaveLength(13);
+    expect(portfolio).toHaveLength(19);
     expect(lint).toEqual(portfolio);
   });
 });
