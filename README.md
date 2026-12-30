@@ -56,22 +56,30 @@ found only as part of a longer one (`auth` in "authentication") does not block
 when the rule has a second word that counts: "Do not change the authentication
 backends" against `auth/hashers.py`. A passing `check` prints a `lowered:`
 line naming the rule and the path, and the JSON finding carries
-`lowered_loose_word`. Negations, common action words ("modify", "remove") and
-generic nouns ("flow", "logic") do not count, so "Do not modify
-authentication", "Authentication cannot change" and "Authentication will not
-change" still block there.
+`lowered_loose_word`. Negations ("cannot", "isn't", "wont"), common action
+words ("modify", "remove") and generic nouns ("flow", "logic") do not count,
+so "Do not modify authentication", "Authentication cannot change" and
+"Authentication will not change" still block there. A path word that is the
+rule word less a short ending counts in full (`lock` in "lockfile"), and a
+regular plural is treated as its singular ("lockfiles"). The exact lists are
+under "Which words match" in
+[the drift rules](docs/cli-reference.md#unified-intent-guard).
 
-Any other second word counts, whether or not it names a second thing. These
-rules no longer block on a loose match; use `protected_paths` to block on the
-directory whatever the wording:
+Any other second word counts, whether or not it names a second thing, a filler
+noun such as "component" included. These rules no longer block on a loose
+match; use `protected_paths` to block on the directory whatever the wording:
 
 - against `src/auth/session.ts`: "Do not change payments or authentication",
   "Do not migrate authentication", "Do not rename authentication", "Protect
-  authentication", "Do not change the authentication service" (or "middleware"), "Do not change
+  authentication", "Authentication is frozen", "Do not change the
+  authentication service" (or "middleware", or "component"), "Do not change
   AuthenticationProvider";
 - against `src/auth/policy.ts`: "Do not change authorization rules";
 - against `src/admin/users.ts`: "Do not change the administration panel";
-- against `src/crypto/aes.ts`: "Do not change the cryptography primitives".
+- against `src/crypto/aes.ts`: "Do not change the cryptography primitives";
+- against `infra/main.tf`: "Do not change infrastructure settings";
+- against `deploy/prod/values.yaml`: "Do not change production secrets";
+- against `src/repo/a.ts`: "Do not change the repository settings".
 
 The hook and the Action pass no signals, so there a path is the only
 evidence. See [the drift rules](docs/cli-reference.md#unified-intent-guard).

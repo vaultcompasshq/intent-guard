@@ -1332,16 +1332,30 @@ match when both of these hold:
   is a loose match (`packages/core/src/tokenize.ts#matchesClosely` is false):
   the target word does not start with the whole rule word, and is not a
   prefix of it with at most
-  `packages/core/src/tokenize.ts#MAX_STEM_LEFTOVER` characters left over;
+  `packages/core/src/tokenize.ts#MAX_STEM_LEFTOVER` characters left over, not
+  counting a regular plural ending of the rule word
+  (`packages/core/src/tokenize.ts#pluralEndingLength`), so "lockfiles" is
+  judged as "lockfile" on `lock`;
 - the rule has two or more words that are not in
   `packages/core/src/tokenize.ts#UNCOUNTED_WORDS`, a closed list of leftover
   negation and modal words, action words and generic nouns. That list is read
   for this count and nowhere else. So "Authentication cannot change" and
-  "Authentication will not change" have one counted word and still block.
+  "Authentication will not change" have one counted word and still block. A
+  contraction is listed both as the fragment the tokenizer leaves ("isn") and
+  as the word without its apostrophe ("isnt"), from
+  `packages/core/src/tokenize.ts#NEGATION_FRAGMENTS`.
 
-Any word outside that list counts, whether or not it names a second thing, so
-right blocks are lost: "Do not migrate authentication" and "Do not change the
-authentication service" pass on `src/auth/session.ts`. The known ones are
+The plural ending is judged by spelling: "s", or "es" after ss, x, sh, a
+consonant and ch, or a consonant and i, and none for a word ending in ss, us,
+is, ics, series or species. A word outside those endings that is not a plural
+("sometimes") still loses its "s". That can only keep a match strong that was
+strong before issue 227: `tokensMatch` decides what matches, and it does not
+read the ending.
+
+Any word outside `UNCOUNTED_WORDS` counts, whether or not it names a second
+thing, so right blocks are lost: "Do not migrate authentication", "Do not change the
+authentication service", "Do not change the authentication component" and
+"Authentication is frozen" pass on `src/auth/session.ts`. The known ones are
 listed as costs in the README, the CHANGELOG and docs/cli-reference.md, and
 pinned by the first title below.
 
@@ -1403,7 +1417,10 @@ turns 3 red, and of 5 turns 2 red; reading a rule word anywhere in the path
 word as close turns 2 red, and only an equal one 17; no slash-path exemption
 for an out_of_scope item turns 1 red; no named-file exemption for a constraint
 turns 2 red; an empty `UNCOUNTED_WORDS` turns 65 red. On 2026-12-29, taking
-"can" out of `UNCOUNTED_WORDS` turns 3 red, and so does taking "will" out.
+"will" out of `UNCOUNTED_WORDS` turns 3 red; taking "can" out of
+`NEGATION_FRAGMENTS`, which also drops "cant", turns 5 red, and so does taking
+"isn" out; counting a plural ending as left over turns 11 red; reading every
+word that ends in "s" as a plural turns 10 red.
 
 The text output is pinned by `packages/skill/tests/lowered-match-text.test.ts`,
 which runs the built CLI: "names the rule, the staged path and the way to

@@ -539,7 +539,16 @@ describe("one loosely contained word of a longer rule", () => {
     // The rule word is inside the path word and does not start it.
     ["Do not change the user model", "src/superuser/m.ts", "user"],
     // One character more than a prefix stem leaves over.
-    ["Do not change the benchmarks runner", "src/bench/a.ts", "benchmarks"],
+    ["Do not change the authority records", "src/auth/a.ts", "authority"],
+    // Five characters over, ending in "s" and not a plural: the "s" counts.
+    ["Do not change the wordpress plugin", "src/word/a.ts", "wordpress"],
+    ["Do not change the consensus protocol", "src/cons/a.ts", "consensus"],
+    ["Do not change the diagnosis report", "src/diag/a.ts", "diagnosis"],
+    ["Do not change the mechanics engine", "src/mech/a.ts", "mechanics"],
+    ["Do not change the timeseries format", "src/time/a.ts", "timeseries"],
+    // A plural whose singular is loose. Its "e" belongs to the singular.
+    ["Do not change the warehouses report", "src/ware/a.ts", "warehouses"],
+    ["Do not change the warehouse report", "src/ware/a.ts", "warehouse"],
   ];
   const LONG_RULE = "Do not modify the authentication backends or the update service";
 
@@ -580,6 +589,12 @@ describe("one loosely contained word of a longer rule", () => {
     ["Do not change the cryptography primitives", "src/crypto/aes.ts", "cryptography"],
     // camelCase splits into two counted words.
     ["Do not change AuthenticationProvider", "src/auth/session.ts", "authentication"],
+    ["Do not change infrastructure settings", "infra/main.tf", "infrastructure"],
+    ["Do not change production secrets", "deploy/prod/values.yaml", "production"],
+    ["Do not change the repository settings", "src/repo/a.ts", "repository"],
+    // A state verb and a filler noun are second words too.
+    ["Authentication is frozen", "src/auth/session.ts", "authentication"],
+    ["Do not change the authentication component", "src/auth/session.ts", "authentication"],
   ];
 
   it.each(GIVEN_UP)("no longer blocks, and says which word was loose: %s against %s", (rule, path, word) => {
@@ -659,6 +674,16 @@ describe("one loosely contained word of a longer rule", () => {
     ["one exact word of two, admin", "Changes to admin templates", "admin/static/x.js"],
     ["one exact word of two, plugin", "the search plugin", "packages/docusaurus-plugin-pwa/src/a.ts"],
     ["a prefix stem with four characters left over", "Do not change the lockfile format", "tools/lock/a.ts"],
+    // A regular plural is judged as its singular.
+    ["a plural prefix stem", "Do not change the lockfiles format", "tools/lock/a.ts"],
+    ["a plural that blocks as its singular does", "Do not change the benchmarks runner", "src/bench/a.ts"],
+    ["the singular of that plural", "Do not change the benchmark runner", "src/bench/a.ts"],
+    ["a plural in s", "Do not change the middlewares order", "src/middle/a.ts"],
+    ["its singular", "Do not change the middleware order", "src/middle/a.ts"],
+    ["a plural in es", "Do not change the dispatches table", "src/disp/a.ts"],
+    ["its singular", "Do not change the dispatch table", "src/disp/a.ts"],
+    ["a plural in ies", "Do not change the dependencies tree", "src/depend/a.ts"],
+    ["its singular", "Do not change the dependency tree", "src/depend/a.ts"],
     // The matched word is the rule's own verb: a known wrong block, unchanged.
     ["its own verb", "Do not update dependencies", "src/autoupdate/a.ts"],
   ];
@@ -715,6 +740,11 @@ describe("one loosely contained word of a longer rule", () => {
     ["Authentication may not change", "src/auth/session.ts"],
     ["Authentication should not ever change", "src/auth/session.ts"],
     ["Authentication must never change", "src/auth/session.ts"],
+    ["Authentication cant change", "src/auth/session.ts"],
+    ["Authentication wont change", "src/auth/session.ts"],
+    ["Authentication doesnt change", "src/auth/session.ts"],
+    ["Authentication isn't changed", "src/auth/session.ts"],
+    ["Authentication isn\u2019t changed", "src/auth/session.ts"],
   ];
   // The word is only in the file's own name, so as an out_of_scope item these
   // were partial before issue 227 too (the file-name keyword rule).
@@ -724,6 +754,8 @@ describe("one loosely contained word of a longer rule", () => {
     ["Do not change the invoice totals", "src/invoicecalculator.py"],
     ["Do not change the database layer", "src/userdatabase.py"],
     ["Do not regenerate lockfiles", "pnpm-lock.yaml"],
+    ["Do not commit lockfiles", "pnpm-lock.yaml"],
+    ["Do not commit the lockfile", "pnpm-lock.yaml"],
   ];
 
   it.each([...RULE_WORD_IS_PREFIX, ...ONE_COUNTED_WORD, ...FILE_NAME_ONLY_PAIRS])(
@@ -758,6 +790,9 @@ describe("one loosely contained word of a longer rule", () => {
       flow flows logic system systems module layer layers handling
       behavior behaviors behaviour behaviours path paths
       cannot can will won don doesn shouldn mustn may must should never ever
+      didn isn aren wasn weren hasn haven hadn couldn wouldn needn
+      cant wont dont doesnt didnt isnt arent wasnt werent hasnt havent hadnt
+      shouldnt mustnt couldnt wouldnt neednt
       change changes changed changing code modules`.trim().split(/\s+/);
     const blocks = (rule: string) =>
       scoreDrift(asConstraint(rule), { changedPaths: ["src/auth/session.ts"] }).action === "soft_block";

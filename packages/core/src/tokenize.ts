@@ -304,6 +304,15 @@ export function evidenceTokens(matched: string[], extraNeverEvidence?: ReadonlyS
   return matched.filter((token) => !STOPWORDS.has(token) && !extraNeverEvidence?.has(token));
 }
 
+// What the tokenizer leaves of a contraction: "isn't" is "isn" and "can't" is
+// "can" (the "t" is too short to be a token). Written without the apostrophe,
+// the whole word is one token, "isnt". Every "n't" form LEADING_NEGATION_RE
+// strips from the start of a rule must have its fragment here.
+const NEGATION_FRAGMENTS = [
+  "can", "won", "don", "doesn", "didn", "isn", "aren", "wasn", "weren",
+  "hasn", "haven", "hadn", "shouldn", "mustn", "couldn", "wouldn", "needn",
+];
+
 // Words that do not count toward the two words capLoneContainedWord needs:
 // negation and modal words left inside a rule ("Authentication can't change"
 // leaves "can"; only a leading one is stripped by prohibitedSubject), action
@@ -315,7 +324,8 @@ export function evidenceTokens(matched: string[], extraNeverEvidence?: ReadonlyS
 // "modules" are not here because they are in STOPWORDS or GENERIC_TOKENS and
 // never become tokens.
 const UNCOUNTED_WORDS = new Set([
-  "cannot", "can", "will", "won", "don", "doesn", "shouldn", "mustn", "may", "ever",
+  ...NEGATION_FRAGMENTS, ...NEGATION_FRAGMENTS.map((fragment) => `${fragment}t`),
+  "cannot", "will", "may", "ever",
   "changing",
   "modify", "modifies", "modified", "modifying", "modification", "modifications",
   "touch", "touches", "touched", "touching",
@@ -338,19 +348,39 @@ const UNCOUNTED_WORDS = new Set([
 
 const MAX_STEM_LEFTOVER = 4;
 
+// Words ending in "s" that are not read as a plural: "wordpress",
+// "consensus", "diagnosis", "mechanics", "timeseries".
+const NOT_A_PLURAL_RE = /(?:ss|us|is|ics|series|species)$/;
+// Plurals formed with "es": "patches", "indexes", "hashes", "classes", and
+// "policies", whose singular is as long as what "es" leaves. Any other "es"
+// may belong to the singular ("warehouses", "caches"), so only its "s" goes.
+const ES_PLURAL_RE = /(?:ss|x|sh|[^aeiou]ch|[^aeiou]i)es$/;
+
+/**
+ * How many letters of a regular plural ending `word` has: 2 for "es", 1 for
+ * "s", 0 when it is not read as a plural. Spelling is all it looks at, so a
+ * word such as "sometimes" counts as one. It feeds the leftover count in
+ * matchesClosely and nothing else: it never decides whether two words match.
+ */
+function pluralEndingLength(word: string): number {
+  if (!word.endsWith("s") || NOT_A_PLURAL_RE.test(word)) return 0;
+  return ES_PLURAL_RE.test(word) ? 2 : 1;
+}
+
 /**
  * Whether `token` matches the rule word `word` as more than a loose
  * containment: `token` starts with the whole of `word` (equal included, and
  * whatever is left over: "billing" in `billingservice`), or `token` is a
  * prefix stem of `word`, with a short ending left over (`lock` in
- * "lockfile"). `auth` in "authentication" is loose.
+ * "lockfile"). A regular plural ending is not part of what is left over, so
+ * "lockfiles" is judged as "lockfile". `auth` in "authentication" is loose.
  */
 function matchesClosely(word: string, token: string): boolean {
   if (token.startsWith(word)) return true;
   return (
     token.length >= 4 &&
     word.startsWith(token) &&
-    word.length - token.length <= MAX_STEM_LEFTOVER
+    word.length - pluralEndingLength(word) - token.length <= MAX_STEM_LEFTOVER
   );
 }
 

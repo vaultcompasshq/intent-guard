@@ -80,7 +80,12 @@ these holds:
 - the path word starts with the whole rule word, whatever is left over
   (`billing` against `billingservice`, `migration` against `migrations`);
 - the rule word starts with the path word and at most four characters are
-  left over, a prefix stem (`lockfile` against `lock`).
+  left over, a prefix stem (`lockfile` against `lock`). A regular plural is
+  treated as its singular here: its ending is not counted as left over, so
+  `lockfiles` against `lock` is not loose either. The ending is "s", or "es"
+  after ss, x, sh, a consonant and ch, or a consonant and i (`dispatches`,
+  `dependencies`). A word ending in ss, us, is, ics, series or species is not
+  read as a plural (`wordpress`, `diagnosis`). Only the spelling is looked at.
 
 So `authentication` against `auth`, `attestation` against `test`, and `user`
 against `superuser` are loose.
@@ -96,13 +101,16 @@ anywhere in the rule:
 - words the tokenizer drops, such as "change", "code", "must", "should" and
   "never";
 - words shared with `in_scope`;
-- negation and modal words left inside a rule: cannot, can (from "can't"),
-  will, won't, don't, doesn't, shouldn't, mustn't, may, ever;
-- action words in their usual forms: modify and modification, touch, edit,
-  alter, update, rewrite, remove, delete, refactor, weaken, disable, bypass,
-  break, replace, regenerate;
-- generic nouns, singular or plural: flow, logic, system, module, layer,
-  handling, behavior, path.
+- negation and modal words left inside a rule: cannot, can, will, may, ever,
+  and these contractions with or without the apostrophe: can't, won't, don't,
+  doesn't, didn't, isn't, aren't, wasn't, weren't, hasn't, haven't, hadn't,
+  shouldn't, mustn't, couldn't, wouldn't, needn't;
+- action words, each in its base, "-s", "-ing" and past participle form:
+  modify, touch, edit, alter, update, rewrite, remove, delete, refactor,
+  weaken, disable, bypass, break, replace, regenerate; and modification,
+  modifications and changing;
+- generic nouns: flow, system, layer, path and behavior (or behaviour),
+  singular or plural, and logic, module and handling.
 
 "Do not modify authentication", "Authentication must not be modified",
 "Authentication cannot change", "Authentication will not change" and "Do not
@@ -126,7 +134,8 @@ blocks and the drift action is `proceed`.
 
 **What this rule costs.** Any second word outside the lists above counts,
 whether or not it names a second thing, so these rules no longer block on a
-loose match:
+loose match. A filler noun such as "component" and a state verb such as
+"frozen" count as the second word too:
 
 | Rule | Changed path |
 |------|--------------|
@@ -137,6 +146,10 @@ loose match:
 | "Do not change authorization rules" | `src/auth/policy.ts` |
 | "Do not change the administration panel" | `src/admin/users.ts` |
 | "Do not change the cryptography primitives" | `src/crypto/aes.ts` |
+| "Do not change the authentication component", "Authentication is frozen" | `src/auth/session.ts` |
+| "Do not change infrastructure settings" | `infra/main.tf` |
+| "Do not change production secrets" | `deploy/prod/values.yaml` |
+| "Do not change the repository settings" | `src/repo/a.ts` |
 
 To block on a directory whatever the wording, use `protected_paths`. A rule that names the
 changed file, under the closed file-name rule or the safety net below, or that
