@@ -546,6 +546,8 @@ describe("one loosely contained word of a longer rule", () => {
     ["Do not change the diagnosis report", "src/diag/a.ts", "diagnosis"],
     ["Do not change the mechanics engine", "src/mech/a.ts", "mechanics"],
     ["Do not change the timeseries format", "src/time/a.ts", "timeseries"],
+    // Six over: loose as it stands, close if "es" were read as a plural.
+    ["Do not change the subspecies table", "src/subs/a.ts", "subspecies"],
     // A plural whose singular is loose. Its "e" belongs to the singular.
     ["Do not change the warehouses report", "src/ware/a.ts", "warehouses"],
     ["Do not change the warehouse report", "src/ware/a.ts", "warehouse"],
@@ -684,6 +686,10 @@ describe("one loosely contained word of a longer rule", () => {
     ["its singular", "Do not change the dispatch table", "src/disp/a.ts"],
     ["a plural in ies", "Do not change the dependencies tree", "src/depend/a.ts"],
     ["its singular", "Do not change the dependency tree", "src/depend/a.ts"],
+    // Four characters over without the "es", five without the "s" alone.
+    ["a plural in sses", "Do not change the fortresses list", "src/fort/a.ts"],
+    ["a plural in xes", "Do not change the multiplexes list", "src/multi/a.ts"],
+    ["a plural in shes", "Do not change the backlashes list", "src/back/a.ts"],
     // The matched word is the rule's own verb: a known wrong block, unchanged.
     ["its own verb", "Do not update dependencies", "src/autoupdate/a.ts"],
   ];
@@ -799,6 +805,23 @@ describe("one loosely contained word of a longer rule", () => {
     expect(words.filter((word) => !blocks(`${word} authentication`))).toEqual([]);
     expect(words.filter((word) => !blocks(`Authentication ${word}`))).toEqual([]);
     expect(blocks("authentication backends")).toBe(false);
+  });
+
+  // The forms are read from the regex in the source file, which is not
+  // exported, so a form added there is checked here without a second list.
+  it("counts no contraction that is stripped from the start of a rule when it stands inside one", () => {
+    const source = readFileSync(new URL("../src/tokenize.ts", import.meta.url), "utf8");
+    const alternatives = source.match(/const LEADING_NEGATION_RE =\s*\/\^\(\?:(.+)\)\\b/)?.[1].split("|") ?? [];
+    const fragments = alternatives
+      .filter((form) => form.includes("'"))
+      .map((form) => form.replace(/\['\u2019\]\?t$/, ""));
+    expect(fragments).toContain("don");
+    // A form written any other way is not read as a fragment: fail, not skip.
+    expect(fragments.filter((fragment) => !/^[a-z]+$/.test(fragment))).toEqual([]);
+    const blocks = (rule: string) =>
+      scoreDrift(asConstraint(rule), { changedPaths: ["src/auth/session.ts"] }).action === "soft_block";
+    const inside = fragments.flatMap((fragment) => [`${fragment}'t`, `${fragment}\u2019t`, `${fragment}t`]);
+    expect(inside.filter((word) => !blocks(`Authentication ${word} change`))).toEqual([]);
   });
 
   it("counts only words left after in_scope subtraction", () => {

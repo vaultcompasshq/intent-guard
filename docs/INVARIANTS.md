@@ -1404,7 +1404,8 @@ constraint on %s: %s against %s", "still blocks an out_of_scope item on %s: %s
 against %s", "keeps the block of a critical constraint: %s against %s", "keeps
 the block of an out_of_scope item: %s against %s", "counts no action word,
 generic noun or leftover negation, in any listed form, wherever it stands",
-"counts only words
+"counts no contraction that is stripped from the start of a rule when it stands
+inside one", "counts only words
 left after in_scope subtraction", "still blocks a constraint and an
 out_of_scope item that name the changed file: %s against %s", "still blocks an
 out_of_scope item that writes out the changed path", "does not count a
@@ -1417,10 +1418,13 @@ turns 3 red, and of 5 turns 2 red; reading a rule word anywhere in the path
 word as close turns 2 red, and only an equal one 17; no slash-path exemption
 for an out_of_scope item turns 1 red; no named-file exemption for a constraint
 turns 2 red; an empty `UNCOUNTED_WORDS` turns 65 red. On 2026-12-29, taking
-"will" out of `UNCOUNTED_WORDS` turns 3 red; taking "can" out of
-`NEGATION_FRAGMENTS`, which also drops "cant", turns 5 red, and so does taking
-"isn" out; counting a plural ending as left over turns 11 red; reading every
-word that ends in "s" as a plural turns 10 red.
+"will" out of `UNCOUNTED_WORDS` turns 3 red, and taking "isn" out of
+`NEGATION_FRAGMENTS`, which also drops "isnt", turns 5 red. On 2026-12-30,
+taking "can" out of it turns 6 red; counting a plural ending as left over
+turns 17 red; reading every word that ends in "s" as a plural turns 12 red;
+and dropping "ss", "x" or "sh" from
+`packages/core/src/tokenize.ts#ES_PLURAL_RE`, or "species" from
+`packages/core/src/tokenize.ts#NOT_A_PLURAL_RE`, turns 2 red each.
 
 The text output is pinned by `packages/skill/tests/lowered-match-text.test.ts`,
 which runs the built CLI: "names the rule, the staged path and the way to
