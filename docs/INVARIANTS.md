@@ -39,12 +39,12 @@ red when one of the version-shape lines is replaced by a commented copy" and
 in that file has its own `goes red when this line is replaced by a commented
 copy` test.
 
-The default is `1.14.0` at `action.yml#inputs.version.default`.
+The default is `1.15.0` at `action.yml#inputs.version.default`.
 
 ## On a pull request, `version` may not pin older than this tag's scanner
 
 `IG_TAG_SCANNER_MAJOR`, `IG_TAG_SCANNER_MINOR` and `IG_TAG_SCANNER_PATCH`
-are `1`, `14` and `0` in `action.yml#runs.steps.validate`. `IG_TAG_SCANNER`
+are `1`, `15` and `0` in `action.yml#runs.steps.validate`. `IG_TAG_SCANNER`
 is assembled from those three in the same step. The comparison that refuses an
 older pin (it sets `IG_PR_VERSION_OK`) and the error that names both versions
 are in that step too. The comparison runs only when `GITHUB_BASE_REF` is
@@ -162,7 +162,7 @@ publishing new packages; that same section still records that history,
 naming `IG_TAG_SCANNER` as 1.5.2 on the 1.5.3 tag. The installed
 version is the `version` input default (`action.yml#inputs.version.default`),
 the scanner constant in `action.yml#runs.steps.validate`, and the package
-version `1.14.0`, the `version` key of `package.json`,
+version `1.15.0`, the `version` key of `package.json`,
 `packages/cli/package.json`, `packages/core/package.json`,
 `packages/schema/package.json` and `packages/skill/package.json`. Whenever a future action-only tag moves
 `action.yml` without a package release, this section goes stale again the

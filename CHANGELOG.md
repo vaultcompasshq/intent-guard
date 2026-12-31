@@ -7,6 +7,20 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-30
+
+This is a minor release (1.15.0) under docs/release/stability-policy.md, not
+a patch, for two reasons: the JSON a check writes gains an optional field,
+`lowered_loose_word`, and some rules that used to block a change no longer
+do. A critical constraint or an out_of_scope item that matched only by one
+loosely contained word of a longer rule is now reported as a possible match
+instead of blocking. Nothing new blocks, the contract schema does not change,
+and no command, flag or field is removed. Before upgrading, read the entry
+below for the rules that stop blocking: one you rely on belongs in
+`protected_paths`. The Action's `version` default moves to 1.15.0, so on a
+pull request a `version` input below 1.15.0 is refused. The oldest gate it
+runs on any other event is still 1.14.0.
+
 ### Changed
 
 - **Behavior change:** a critical constraint or an out_of_scope item matched only by one loosely contained word of a longer rule no longer blocks (issue 227). "Do not change the authentication backends" used to soft-block a change to `django/contrib/auth/hashers.py`, because the path word `auth` is found inside `authentication`; it is now a possible match (`strength: "partial"`, score 0, exit 0). It is still reported: a passing `check` prints a `lowered:` line with the rule, the changed path and how to block on it, and the finding in the JSON carries a new optional field, `lowered_loose_word`, holding the rule word. No other field changes, and a run that blocks prints what it printed before. A path word that starts with the whole rule word counts as before ("Do not change the billing logic" still blocks on `src/billingservice/`), and so does a rule word that adds at most four characters to the path word ("lockfile" on `lock`), where a regular plural is treated as its singular ("Do not commit lockfiles", as a constraint, still blocks on `pnpm-lock.yaml`). The rule must have two or more words besides negations ("cannot", "won't", "isn't", with or without the apostrophe), action words ("modify", "refactor") and generic nouns ("flow", "logic"), so "Do not modify authentication", "Authentication cannot change" and "Authentication will not change" still block on `src/auth/`. **What this costs:** any other second word counts, whether or not it names a second thing, a filler noun such as "component" included, so these rules no longer block on a loose match; use `protected_paths`. On `src/auth/session.ts`: "Do not change payments or authentication", "Do not migrate authentication", "Do not rename authentication", "Protect authentication", "Do not change the authentication service", "Do not change the authentication middleware", "Do not change the authentication component", "Authentication is frozen" and "Do not change AuthenticationProvider" (camelCase is two words). On `src/auth/policy.ts`: "Do not change authorization rules". On `src/admin/users.ts`: "Do not change the administration panel". On `src/crypto/aes.ts`: "Do not change the cryptography primitives". On `infra/main.tf`: "Do not change infrastructure settings". On `deploy/prod/values.yaml`: "Do not change production secrets". On `src/repo/a.ts`: "Do not change the repository settings". A rule that names the changed file or writes out its path is not affected. The same match on a constraint of any other priority, or from a prose rules file, is lowered to partial too, and an `ac_divergence` finding that rested on such an out_of_scope match goes with it. Nothing new blocks, and finding fingerprints do not change. One exact word of a two-word rule still blocks. docs/cli-reference.md now says which words match.
