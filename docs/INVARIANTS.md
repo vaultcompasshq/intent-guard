@@ -39,12 +39,12 @@ red when one of the version-shape lines is replaced by a commented copy" and
 in that file has its own `goes red when this line is replaced by a commented
 copy` test.
 
-The default is `1.14.0` at `action.yml#inputs.version.default`.
+The default is `1.15.0` at `action.yml#inputs.version.default`.
 
 ## On a pull request, `version` may not pin older than this tag's scanner
 
 `IG_TAG_SCANNER_MAJOR`, `IG_TAG_SCANNER_MINOR` and `IG_TAG_SCANNER_PATCH`
-are `1`, `14` and `0` in `action.yml#runs.steps.validate`. `IG_TAG_SCANNER`
+are `1`, `15` and `0` in `action.yml#runs.steps.validate`. `IG_TAG_SCANNER`
 is assembled from those three in the same step. The comparison that refuses an
 older pin (it sets `IG_PR_VERSION_OK`) and the error that names both versions
 are in that step too. The comparison runs only when `GITHUB_BASE_REF` is
@@ -162,7 +162,7 @@ publishing new packages; that same section still records that history,
 naming `IG_TAG_SCANNER` as 1.5.2 on the 1.5.3 tag. The installed
 version is the `version` input default (`action.yml#inputs.version.default`),
 the scanner constant in `action.yml#runs.steps.validate`, and the package
-version `1.14.0`, the `version` key of `package.json`,
+version `1.15.0`, the `version` key of `package.json`,
 `packages/cli/package.json`, `packages/core/package.json`,
 `packages/schema/package.json` and `packages/skill/package.json`. Whenever a future action-only tag moves
 `action.yml` without a package release, this section goes stale again the
@@ -1348,15 +1348,17 @@ the whole basename, extension included, occurs with no letter, digit, `_`,
 It never matches a basename without its extension, so `billing` against
 `src/Billing.tsx` stays a pass (ruled case-sensitive), and never a name
 behind a path separator (`~/Dockerfile`, `infra/Dockerfile`). It only stops
-the demotion, which runs only on a match the tokens already made at full
+two demotions, this one and the cap in the next section, and both run only on
+a match the tokens already made at full
 strength, so it cannot create a block 1.9.0 did not have; it does make
 `dockerfile` against `Dockerfile` and `codeowners` against `CODEOWNERS`
 block again, as they did in 1.9.0. That check is in
 `packages/core/src/drift.ts#scoreDrift`, in the out_of_scope loop; when there is
 other evidence, the full
-strength counts, name tokens included.
-Constraints are never demoted and keep the 1.9.0 strength (the constraint loop
-of the same function).
+strength counts, name tokens included, subject to the cap in the next section.
+Constraints are never demoted for a file name (the constraint loop of the same
+function). The cap does apply to them, with the same named-file and slash-path
+exemptions.
 
 Matchers are built from `packages/core/src/tokenize.ts#prohibitedSubject`, the
 rule without its leading negation;
@@ -1608,6 +1610,124 @@ in `examples/validate-integrations.test.ts`; setting the devDependency back
 to 1.2.1 turns it red. The other three gate devDependencies have no test,
 because their pins live in the conductor action's defaults; CONTRIBUTING
 says each pin change moves them.
+
+## One loosely contained word of a longer rule is a partial match
+
+`packages/core/src/tokenize.ts#tokensMatch` accepts containment either way
+from four characters, so the path word `auth` matches the rule word
+`authentication`. Until issue 227 that one word was coverage 0.5 of a
+two-word rule, a strong match, and blocked.
+`packages/core/src/tokenize.ts#capLoneContainedWord` now runs on the result of
+`packages/core/src/tokenize.ts#matchStrength`, in both loops of
+`packages/core/src/drift.ts#scoreDrift`, and returns partial for a strong
+match when both of these hold:
+
+- the only evidence is one word of the rule, and every target word it matches
+  is a loose match (`packages/core/src/tokenize.ts#matchesClosely` is false):
+  the target word does not start with the whole rule word, and is not a
+  prefix of it with at most
+  `packages/core/src/tokenize.ts#MAX_STEM_LEFTOVER` characters left over, not
+  counting a regular plural ending of the rule word
+  (`packages/core/src/tokenize.ts#pluralEndingLength`), so "lockfiles" is
+  judged as "lockfile" on `lock`;
+- the rule has two or more words that are not in
+  `packages/core/src/tokenize.ts#UNCOUNTED_WORDS`, a closed list of leftover
+  negation and modal words, action words and generic nouns. That list is read
+  for this count and nowhere else. So "Authentication cannot change" and
+  "Authentication will not change" have one counted word and still block. A
+  contraction is listed both as the fragment the tokenizer leaves ("isn") and
+  as the word without its apostrophe ("isnt"), from
+  `packages/core/src/tokenize.ts#NEGATION_FRAGMENTS`.
+
+The plural ending is judged by spelling: "s", or "es" after ss, x, sh, a
+consonant and ch, or a consonant and i, and none for a word ending in ss, us,
+is, ics, series or species. A word outside those endings that is not a plural
+("sometimes") still loses its "s". That can only keep a match strong that was
+strong before issue 227: `tokensMatch` decides what matches, and it does not
+read the ending.
+
+Any word outside `UNCOUNTED_WORDS` counts, whether or not it names a second
+thing, so right blocks are lost: "Do not migrate authentication", "Do not change the
+authentication service", "Do not change the authentication component" and
+"Authentication is frozen" pass on `src/auth/session.ts`. The known ones are
+listed as costs in the README, the CHANGELOG and docs/cli-reference.md, and
+pinned by the first title below.
+
+A match this lowers is not silent. The `lowered_loose_word` field of
+`packages/core/src/drift.ts#DriftFinding` holds the rule word, on that finding
+and no other, and when the run passes
+`packages/skill/src/check-cli.ts` prints one line for each from
+`packages/core/src/format-drift.ts#loweredMatchLines`: the rule, the changed
+paths and `protected_paths` as the way to block. A run that blocks prints what
+it did before, so one blocked by the budget or the contract state while the
+drift action is `proceed` names no lowered finding in text. An out_of_scope
+match that is also file-name-only is partial without the cap and is not
+marked.
+
+The first condition is directional on purpose. In `billingservice` the
+evidence is the whole of "billing", so "billing totals" stays strong; in
+"authentication" the evidence is only the four letters of `auth`. The accepted
+cost is a coincidence: "port mapping" on `portfolio` still blocks, as before.
+
+The words counted are the ones left after in_scope subtraction, the same set
+coverage is measured on. A constraint or an out_of_scope item with a slash
+hit, or one that names the changed file under
+`packages/core/src/tokenize.ts#namesChangedFile` or
+`packages/core/src/tokenize.ts#mentionsChangedBasename`, has more evidence
+than the word and is not capped.
+
+It only narrows. It returns its input unless that is strong, and then it
+returns strong or partial, whatever the thresholds are. The per-rule finding
+stays, with the same `matched` and the same fingerprint. The one finding that
+can go is `ac_divergence`, which is derived from strong out_of_scope matches.
+`tokensMatch` is unchanged, because it also decides in_scope subtraction, and
+a stricter match there would subtract less and could block what passed.
+
+One exact word of a two-word rule is still strong: "Never add a runtime
+dependency" blocks on a directory named `runtime`. That is the second question
+of issue 227 and is not decided.
+
+Pinned by `packages/core/tests/match-strength.test.ts`: "no longer blocks, and
+says which word was loose: %s against %s", "marks only a match this rule
+lowered", "reports a critical
+constraint as possible and does not block: %s against %s", "reports an
+out_of_scope item as possible and does not block: %s against %s", "does not
+block on the out_of_scope item extract drafts from the ask of issue 227",
+"applies whatever strong_coverage is set to", "still blocks a critical
+constraint on %s: %s against %s", "still blocks an out_of_scope item on %s: %s
+against %s", "keeps the block of a critical constraint: %s against %s", "keeps
+the block of an out_of_scope item: %s against %s", "counts no action word,
+generic noun or leftover negation, in any listed form, wherever it stands",
+"counts no contraction that is stripped from the start of a rule when it stands
+inside one", "counts only words
+left after in_scope subtraction", "still blocks a constraint and an
+out_of_scope item that name the changed file: %s against %s", "still blocks an
+out_of_scope item that writes out the changed path", "does not count a
+constraint noise word as a second piece of evidence", "sets a leading %s
+aside, so a rule with one word after it still blocks" and "only narrows: over
+the dogfood corpus and these pairs, no finding appears, disappears or gets
+stronger". Mutations run on 2026-12-24 against that file as it was then: a
+stem leftover of 1
+turns 3 red, and of 5 turns 2 red; reading a rule word anywhere in the path
+word as close turns 2 red, and only an equal one 17; no slash-path exemption
+for an out_of_scope item turns 1 red; no named-file exemption for a constraint
+turns 2 red; an empty `UNCOUNTED_WORDS` turns 65 red. On 2026-12-29, taking
+"will" out of `UNCOUNTED_WORDS` turns 3 red, and taking "isn" out of
+`NEGATION_FRAGMENTS`, which also drops "isnt", turns 5 red. On 2026-12-30,
+taking "can" out of it turns 6 red; counting a plural ending as left over
+turns 17 red; reading every word that ends in "s" as a plural turns 12 red;
+and dropping "ss", "x" or "sh" from
+`packages/core/src/tokenize.ts#ES_PLURAL_RE`, or "species" from
+`packages/core/src/tokenize.ts#NOT_A_PLURAL_RE`, turns 2 red each.
+
+The text output is pinned by `packages/skill/tests/lowered-match-text.test.ts`,
+which runs the built CLI: "names the rule, the staged path and the way to
+block, on an ok run", "prints one line per lowered rule, an out_of_scope item
+included, and only the paths that matched", "carries the loose word in --json
+and prints no text", "prints only the ok line when nothing was lowered, a
+partial match included" and "leaves a blocked run as it was: the finding is in
+the drift list, or not printed when only the budget blocks". Not printing the
+lines turns 5 of its 8 tests red (2026-12-29).
 
 ## SKILL.md commands run from an installed package
 

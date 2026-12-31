@@ -290,15 +290,124 @@ export function matchStrength(
 ): MatchStrength {
   const strongCoverage = thresholds.strong_coverage ?? 0.5;
   const partialCoverage = thresholds.partial_coverage ?? 0.3;
-  const evidence = matched.filter(
-    (token) => !STOPWORDS.has(token) && !extraNeverEvidence?.has(token),
-  );
+  const evidence = evidenceTokens(matched, extraNeverEvidence);
   if (evidence.length === 0) return "none";
   if (discriminating.size === 0) return "none";
   const coverage = evidence.length / discriminating.size;
   if (coverage >= strongCoverage) return "strong";
   if (coverage >= partialCoverage) return "partial";
   return "none";
+}
+
+/** The matched tokens that can count: no stopword, and none of `extraNeverEvidence`. */
+export function evidenceTokens(matched: string[], extraNeverEvidence?: ReadonlySet<string>): string[] {
+  return matched.filter((token) => !STOPWORDS.has(token) && !extraNeverEvidence?.has(token));
+}
+
+// What the tokenizer leaves of a contraction: "isn't" is "isn" and "can't" is
+// "can" (the "t" is too short to be a token). Written without the apostrophe,
+// the whole word is one token, "isnt". Every "n't" form LEADING_NEGATION_RE
+// strips from the start of a rule must have its fragment here.
+const NEGATION_FRAGMENTS = [
+  "can", "won", "don", "doesn", "didn", "isn", "aren", "wasn", "weren",
+  "hasn", "haven", "hadn", "shouldn", "mustn", "couldn", "wouldn", "needn",
+];
+
+// Words that do not count toward the two words capLoneContainedWord needs:
+// negation and modal words left inside a rule ("Authentication can't change"
+// leaves "can"; only a leading one is stripped by prohibitedSubject), action
+// words, which say what is prohibited and not what it is prohibited on
+// ("modify authentication" names one thing), and generic nouns ("the
+// authentication flow"). Used for that count only: every word here is still a
+// token everywhere else, for matching, coverage and in_scope subtraction.
+// "must", "should", "never", "change", "changes", "changed", "code" and
+// "modules" are not here because they are in STOPWORDS or GENERIC_TOKENS and
+// never become tokens.
+const UNCOUNTED_WORDS = new Set([
+  ...NEGATION_FRAGMENTS, ...NEGATION_FRAGMENTS.map((fragment) => `${fragment}t`),
+  "cannot", "will", "may", "ever",
+  "changing",
+  "modify", "modifies", "modified", "modifying", "modification", "modifications",
+  "touch", "touches", "touched", "touching",
+  "edit", "edits", "edited", "editing",
+  "alter", "alters", "altered", "altering",
+  "update", "updates", "updated", "updating",
+  "rewrite", "rewrites", "rewriting", "rewritten",
+  "remove", "removes", "removed", "removing",
+  "delete", "deletes", "deleted", "deleting",
+  "refactor", "refactors", "refactored", "refactoring",
+  "weaken", "weakens", "weakened", "weakening",
+  "disable", "disables", "disabled", "disabling",
+  "bypass", "bypasses", "bypassed", "bypassing",
+  "break", "breaks", "breaking", "broken",
+  "replace", "replaces", "replaced", "replacing",
+  "regenerate", "regenerates", "regenerated", "regenerating",
+  "flow", "flows", "logic", "system", "systems", "module", "layer", "layers",
+  "handling", "behavior", "behaviors", "behaviour", "behaviours", "path", "paths",
+]);
+
+const MAX_STEM_LEFTOVER = 4;
+
+// Words ending in "s" that are not read as a plural: "wordpress",
+// "consensus", "diagnosis", "mechanics", "timeseries".
+const NOT_A_PLURAL_RE = /(?:ss|us|is|ics|series|species)$/;
+// Plurals formed with "es": "patches", "indexes", "hashes", "classes", and
+// "policies", whose singular is as long as what "es" leaves. Any other "es"
+// may belong to the singular ("warehouses", "caches"), so only its "s" goes.
+const ES_PLURAL_RE = /(?:ss|x|sh|[^aeiou]ch|[^aeiou]i)es$/;
+
+/**
+ * How many letters of a regular plural ending `word` has: 2 for "es", 1 for
+ * "s", 0 when it is not read as a plural. Spelling is all it looks at, so a
+ * word such as "sometimes" counts as one. It feeds the leftover count in
+ * matchesClosely and nothing else: it never decides whether two words match.
+ */
+function pluralEndingLength(word: string): number {
+  if (!word.endsWith("s") || NOT_A_PLURAL_RE.test(word)) return 0;
+  return ES_PLURAL_RE.test(word) ? 2 : 1;
+}
+
+/**
+ * Whether `token` matches the rule word `word` as more than a loose
+ * containment: `token` starts with the whole of `word` (equal included, and
+ * whatever is left over: "billing" in `billingservice`), or `token` is a
+ * prefix stem of `word`, with a short ending left over (`lock` in
+ * "lockfile"). A regular plural ending is not part of what is left over, so
+ * "lockfiles" is judged as "lockfile". `auth` in "authentication" is loose.
+ */
+function matchesClosely(word: string, token: string): boolean {
+  if (token.startsWith(word)) return true;
+  return (
+    token.length >= 4 &&
+    word.startsWith(token) &&
+    word.length - pluralEndingLength(word) - token.length <= MAX_STEM_LEFTOVER
+  );
+}
+
+/**
+ * Caps a strong match at partial when its only evidence is one loosely
+ * contained word (matchesClosely is false for every target token:
+ * "authentication" against `auth`, "attestation" against `test`) and the rule
+ * has two or more words outside UNCOUNTED_WORDS. "Do not modify
+ * authentication" has one, so it stays strong on `auth`. It never raises a
+ * strength and never returns "none", whatever the thresholds are.
+ */
+export function capLoneContainedWord<S extends MatchStrength>(
+  strength: S,
+  discriminating: ReadonlySet<string>,
+  matched: string[],
+  target: ReadonlySet<string>,
+  extraNeverEvidence?: ReadonlySet<string>,
+): S | "partial" {
+  if (strength !== "strong") return strength;
+  const evidence = evidenceTokens(matched, extraNeverEvidence);
+  // A slash fragment is not a word of `discriminating`, and is not loose.
+  if (evidence.length !== 1 || !discriminating.has(evidence[0])) return strength;
+  for (const token of target) {
+    if (matchesClosely(evidence[0], token)) return strength;
+  }
+  const counted = [...discriminating].filter((word) => !UNCOUNTED_WORDS.has(word));
+  return counted.length >= 2 ? "partial" : strength;
 }
 
 /** Slash-joined path fragments in `text`, as lowercase whole segments. */
@@ -744,9 +853,10 @@ function foldForNet(text: string): string {
  * markdown escapes, whatever punctuation surrounds it. It never matches a
  * basename without its extension ("billing" is not Billing.tsx: ruled
  * case-sensitive), a name inside a longer name, or a name behind a path
- * separator (~/Dockerfile, infra/Dockerfile). drift.ts uses it only to stop
- * the file-name-only demotion, which runs only on a match the tokens already
- * made, so it cannot create a block that 1.9.0 did not have.
+ * separator (~/Dockerfile, infra/Dockerfile). drift.ts uses it to stop two
+ * demotions, the file-name-only one and the cap on one loosely contained word
+ * (capLoneContainedWord). Both run only on a match the tokens already made,
+ * so it cannot create a block that 1.9.0 did not have.
  */
 export function mentionsChangedBasename(rule: string, changedPaths: string[]): boolean {
   const text = foldForNet(rule);

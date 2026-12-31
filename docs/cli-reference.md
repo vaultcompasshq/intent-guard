@@ -70,13 +70,108 @@ increment, when the constraint's `source` is a prose rules file (`CLAUDE.md`,
 capped finding carries `advisory: true` on `finding_details`. See
 `intent-guard check` below.
 
+**Which words match.** A word of the rule matches a word of the path, a
+path-category token or a word of a signal when the two are equal, or when
+either one contains the other and the shorter has at least four characters.
+So `migrations` matches `migration`, `lockfile` matches `lock`, and
+`authentication` matches `auth`. A containment match is loose unless one of
+these holds:
+
+- the path word starts with the whole rule word, whatever is left over
+  (`billing` against `billingservice`, `migration` against `migrations`);
+- the rule word starts with the path word and at most four characters are
+  left over, a prefix stem (`lockfile` against `lock`). A regular plural is
+  treated as its singular here: its ending is not counted as left over, so
+  `lockfiles` against `lock` is not loose either. The ending is "s", or "es"
+  after ss, x, sh, a consonant and ch, or a consonant and i (`dispatches`,
+  `dependencies`). A word ending in ss, us, is, ics, series or species is not
+  read as a plural (`wordpress`, `diagnosis`). Only the spelling is looked at.
+
+So `authentication` against `auth`, `attestation` against `test`, and `user`
+against `superuser` are loose.
+
+**One loosely contained word of a longer rule does not block.** When the only
+evidence for a `strong` match is one loosely contained word, and the rule has
+two or more counted words, the match is recorded as `partial` instead. "Do not
+change the authentication backends" against `django/contrib/auth/hashers.py`
+is a possible match and scores 0; against
+`django/contrib/auth/backends.py` two words match and it blocks. Not counted,
+anywhere in the rule:
+
+- words the tokenizer drops, such as "change", "code", "must", "should" and
+  "never";
+- words shared with `in_scope`;
+- negation and modal words left inside a rule: cannot, can, will, may, ever,
+  and these contractions with or without the apostrophe: can't, won't, don't,
+  doesn't, didn't, isn't, aren't, wasn't, weren't, hasn't, haven't, hadn't,
+  shouldn't, mustn't, couldn't, wouldn't, needn't;
+- action words, each in its base, "-s", "-ing" and past participle form:
+  modify, touch, edit, alter, update, rewrite, remove, delete, refactor,
+  weaken, disable, bypass, break, replace, regenerate; and modification,
+  modifications and changing;
+- generic nouns: flow, system, layer, path and behavior (or behaviour),
+  singular or plural, and logic, module and handling.
+
+"Do not modify authentication", "Authentication must not be modified",
+"Authentication cannot change", "Authentication will not change" and "Do not
+change the authentication flow" therefore have one counted word and still block on `src/auth/session.ts`.
+
+A lowered match is still reported. When the run passes, `check` prints one
+line for each in text mode, under the ok line:
+
+```text
+  lowered: possible critical constraint at risk: "Do not change the authentication backends" (matched: authentication). Changed path: django/contrib/auth/hashers.py. One word of the rule matched only loosely, as part of a longer word, which does not block. To block changes there, add the path to budget.protected_paths in the contract.
+```
+
+It lists up to three paths and counts the rest, or says the match came from
+`--signals`. In JSON the finding carries `lowered_loose_word`, the rule word
+that matched, next to `strength: "partial"`; no other finding has that field.
+A finding that is partial for another reason (low coverage, a file-name
+keyword) is in the JSON and in `report`, and is not printed by a passing
+`check`. A run that blocks prints what it always did: the drift list, lowered
+findings included, or no drift findings when the budget or the contract
+blocks and the drift action is `proceed`.
+
+**What this rule costs.** Any second word outside the lists above counts,
+whether or not it names a second thing, so these rules no longer block on a
+loose match. A filler noun such as "component" and a state verb such as
+"frozen" count as the second word too:
+
+| Rule | Changed path |
+|------|--------------|
+| "Do not change payments or authentication" | `src/auth/session.ts` |
+| "Do not migrate authentication", "Do not rename authentication", "Protect authentication" | `src/auth/session.ts` |
+| "Do not change the authentication service", "Do not change the authentication middleware" | `src/auth/session.ts` |
+| "Do not change AuthenticationProvider" (camelCase is two words) | `src/auth/session.ts` |
+| "Do not change authorization rules" | `src/auth/policy.ts` |
+| "Do not change the administration panel" | `src/admin/users.ts` |
+| "Do not change the cryptography primitives" | `src/crypto/aes.ts` |
+| "Do not change the authentication component", "Authentication is frozen" | `src/auth/session.ts` |
+| "Do not change infrastructure settings" | `infra/main.tf` |
+| "Do not change production secrets" | `deploy/prod/values.yaml` |
+| "Do not change the repository settings" | `src/repo/a.ts` |
+
+To block on a directory whatever the wording, use `protected_paths`. A rule that names the
+changed file, under the closed file-name rule or the safety net below, or that
+writes out a slash path the change touches, is not affected. This applies to
+constraints and to out_of_scope items, whatever `strong_coverage` is set to,
+and it only lowers a match.
+
+**Known wrong blocks this leaves as they were.** One exact word of a two-word
+rule is still `strong`: "Never add a runtime dependency" blocks a change under
+`src/runtime/`, because one word of two is coverage 0.5. So is a rule matched
+on its own verb ("Do not update dependencies" against `src/update/`), and a
+path word that only happens to start with the rule word ("Do not change the
+port mapping" against `src/portfolio/`).
+
 **An out_of_scope match whose only evidence is a file-name keyword is not
 counted.** A rule "Do not change sync" and a changed
 `src/components/SyncStatus.tsx` share only `sync`, from the file name, so the
 finding is recorded as `partial` with "(file name only, not counted)" in its
 message and scores 0. The demotion fires only when the file name is the
 sole evidence. Any other evidence and the full strength counts, the name
-tokens included: a directory segment (`src/middleware/auth.ts` against
+tokens included, subject to the rule above on one loosely contained word: a
+directory segment (`src/middleware/auth.ts` against
 "Never touch the auth middleware" is strong), a path-category token
 (`package.json` is a manifest), a slash fragment the item writes out, a word
 of the item that names the file under the closed file-name rule below, or a
@@ -84,10 +179,11 @@ match in `--signals`. The pre-commit hook (`check --staged`) and the GitHub
 Action pass no `--signals`, so in those runs a changed path is the only
 evidence there is.
 
-**Constraints are never demoted.** A constraint's match keeps the strength
-it had in 1.9.0, file name included: "Never modify billing" against
-`src/billing.ts` and "Never edit the lockfile" against `pnpm-lock.yaml`
-block.
+**Constraints are never demoted for a file name.** A constraint's match
+counts a word that comes only from the file name: "Never modify billing"
+against `src/billing.ts` and "Never edit the lockfile" against
+`pnpm-lock.yaml` block. The rule above on one loosely contained word does
+apply to constraints.
 
 **The closed file-name rule.** This is the rule an author can rely on to
 guard a file by name. The item is read as written, with markdown backslash
@@ -145,7 +241,8 @@ codeowners" against `.github/CODEOWNERS` block, as they did in 1.9.0. A
 basename without its extension is never matched this way ("Do not touch
 billing" against `src/Billing.tsx` stays a pass), nor is a name behind a
 path separator (`~/Dockerfile`, `infra/Dockerfile`). The net only stops
-the demotion of a match the tokens already made, so it never blocks a
+a match the tokens already made from being lowered, by the file-name keyword
+rule or by the rule on one loosely contained word, so it never blocks a
 change 1.9.0 passed.
 
 **Matchers are built from what a rule prohibits.** Leading negation markers
@@ -623,7 +720,7 @@ default, so check out with `fetch-depth: 0`:
     fetch-depth: 0
 - name: Install intent-guard
   working-directory: ${{ runner.temp }}
-  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.14.0
+  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.15.0
 - name: Check the pull request
   working-directory: ${{ runner.temp }}
   env:

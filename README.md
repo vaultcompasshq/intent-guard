@@ -48,10 +48,41 @@ For out_of_scope items, drift prefers path matches to file-name keywords:
 when a keyword inside a changed file's name ("sync" in `SyncStatus.tsx`) is
 the only evidence, the finding is reported as possible and not counted. Any
 other evidence (a directory, a path the item writes out, a word naming the
-file exactly, such as `Dockerfile` or `.env.local`) keeps the full strength.
-Constraints are never demoted. The hook and the Action pass no signals, so
-there a path is the only evidence. See
+file exactly, such as `Dockerfile` or `.env.local`) keeps the full strength,
+subject to the next rule. Constraints are never demoted for a file name.
+
+For constraints and out_of_scope items alike, a match that rests on one word
+found only as part of a longer one (`auth` in "authentication") does not block
+when the rule has a second word that counts: "Do not change the authentication
+backends" against `auth/hashers.py`. A passing `check` prints a `lowered:`
+line naming the rule and the path, and the JSON finding carries
+`lowered_loose_word`. Negations ("cannot", "isn't", "wont"), common action
+words ("modify", "remove") and generic nouns ("flow", "logic") do not count,
+so "Do not modify authentication", "Authentication cannot change" and
+"Authentication will not change" still block there. A path word that is the
+rule word less a short ending counts in full (`lock` in "lockfile"), and a
+regular plural is treated as its singular ("lockfiles"). The exact lists are
+under "Which words match" in
 [the drift rules](docs/cli-reference.md#unified-intent-guard).
+
+Any other second word counts, whether or not it names a second thing, a filler
+noun such as "component" included. These rules no longer block on a loose
+match; use `protected_paths` to block on the directory whatever the wording:
+
+- against `src/auth/session.ts`: "Do not change payments or authentication",
+  "Do not migrate authentication", "Do not rename authentication", "Protect
+  authentication", "Authentication is frozen", "Do not change the
+  authentication service" (or "middleware", or "component"), "Do not change
+  AuthenticationProvider";
+- against `src/auth/policy.ts`: "Do not change authorization rules";
+- against `src/admin/users.ts`: "Do not change the administration panel";
+- against `src/crypto/aes.ts`: "Do not change the cryptography primitives";
+- against `infra/main.tf`: "Do not change infrastructure settings";
+- against `deploy/prod/values.yaml`: "Do not change production secrets";
+- against `src/repo/a.ts`: "Do not change the repository settings".
+
+The hook and the Action pass no signals, so there a path is the only
+evidence. See [the drift rules](docs/cli-reference.md#unified-intent-guard).
 
 What it does not do is read the diff. It sees which files a change touched,
 never what changed inside them, so work that stays within the approved paths
@@ -148,7 +179,7 @@ step; [action.yml](./action.yml) is the full version.
 # program judges it. Never npx or pnpm dlx from inside the checkout.
 - name: Install intent-guard
   working-directory: ${{ runner.temp }}
-  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.14.0
+  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.15.0
 # The base branch name goes through env, never into the script text.
 - name: Check the pull request
   working-directory: ${{ runner.temp }}
@@ -336,7 +367,7 @@ binary rather than about the change. Run this on `ubuntu-latest` or
 
 | Input | Default | What it does |
 |-------|---------|--------------|
-| `version` | `1.14.0` | Exact version of `@vaultcompass/intent-guard` to install: three dot-separated numbers with no leading zeros, nothing else (the exact pattern is in `action.yml`). A dist-tag is refused: with one, the program judging a pull request is whichever the registry served that morning. So is anything npm would read as a path rather than a version, such as a value starting with `.` or ending in `.tgz`. A value below `1.14.0` is refused on every event, and on a pull request a value below this default is. |
+| `version` | `1.15.0` | Exact version of `@vaultcompass/intent-guard` to install: three dot-separated numbers with no leading zeros, nothing else (the exact pattern is in `action.yml`). A dist-tag is refused: with one, the program judging a pull request is whichever the registry served that morning. So is anything npm would read as a path rather than a version, such as a value starting with `.` or ending in `.tgz`. A value below `1.14.0` is refused on every event, and on a pull request a value below this default is. |
 | `project` | `.` | Project root, relative to the workspace. No `..`, no absolute path, no leading `-`. |
 | `base` | *(from the event)* | Ref the changed paths are measured against. A full ref name or a full commit id; see [How a base is named](docs/cli-reference.md#how-a-base-is-named). On a `pull_request` event, the base commit, by id. It decides which paths are judged, never where the rules are read from; the action warns on a run that has one and no trust base. |
 | `paths` | *(empty)* | Explicit comma-separated paths instead of, or as well as, `base`. One line: a newline in the value is refused rather than read as another separator. |
@@ -390,7 +421,7 @@ pnpm intent-guard -- rules audit --project .
 
 ## Status
 
-**Version:** `1.14.0`: stable CLI/API on npm (`@vaultcompass/intent-guard*`); see [docs/release/stability-policy.md](./docs/release/stability-policy.md)  
+**Version:** `1.15.0`: stable CLI/API on npm (`@vaultcompass/intent-guard*`); see [docs/release/stability-policy.md](./docs/release/stability-policy.md)  
 **Repository:** https://github.com/vaultcompasshq/intent-guard (public, MIT)
 
 **Packages:** `packages/schema` · `packages/core` · `packages/skill` · `packages/cli`

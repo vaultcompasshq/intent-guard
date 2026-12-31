@@ -93,7 +93,7 @@ export {
   type DraftContractInput,
   type DraftDetails,
 } from "./extract.js";
-export { formatDriftMessage } from "./format-drift.js";
+export { formatDriftMessage, loweredMatchLines } from "./format-drift.js";
 export { suggestPathBudgets } from "./path-suggestions.js";
 export { gitSpawnEnv } from "./git-env.js";
 export {

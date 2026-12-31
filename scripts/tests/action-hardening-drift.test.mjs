@@ -37,7 +37,7 @@ const PINS = [
   '( cd "${npm_config_prefix}/lib" && npm audit signatures )',
   // The scanner tag a pull request is compared against.
   "IG_TAG_SCANNER_MAJOR=1",
-  "IG_TAG_SCANNER_MINOR=14",
+  "IG_TAG_SCANNER_MINOR=15",
   "IG_TAG_SCANNER_PATCH=0",
   // The floor that holds on every event, and the two lines that make its
   // comparison accept-only-if.

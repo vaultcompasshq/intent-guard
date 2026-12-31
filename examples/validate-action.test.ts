@@ -687,7 +687,7 @@ describe("action.yml installs the gate from outside the tree it judges", () => {
       "install",
       "-g",
       "--ignore-scripts",
-      "@vaultcompass/intent-guard@1.14.0",
+      "@vaultcompass/intent-guard@1.15.0",
     ]);
   });
 
@@ -1400,7 +1400,7 @@ describe("action.yml validates its inputs before a shell sees them", () => {
     // the run, a value beginning with a dot or ending in .tgz is read by npm
     // as a PATH, and a leading-zero string is invalid semver so npm reads it
     // as a dist-tag too.
-    expect(runValidate({ version: "1.14.0" }).status).toBe(0);
+    expect(runValidate({ version: "1.15.0" }).status).toBe(0);
     for (const rejected of [
       ".",
       "..",
@@ -1544,9 +1544,9 @@ describe("action.yml validates its inputs, pinning the gate backward on a pull r
   }
 
   // The same validate script, with the tag constant advanced by one minor
-  // version: the action as it will be the day a 1.15.0 gate ships and this tag
+  // version: the action as it will be the day a 1.16.0 gate ships and this tag
   // starts shipping it. NOT here because the rule is invisible on the shipped
-  // file -- it is visible, every published version below 1.14.0 is refused
+  // file -- it is visible, every published version below 1.15.0 is refused
   // there already -- but because this exercises the comparison at a boundary
   // the published set cannot reach today, where the minor leg of the
   // comparison does the work rather than the major leg.
@@ -1593,13 +1593,13 @@ describe("action.yml validates its inputs, pinning the gate backward on a pull r
 
   it("refuses a below-tag pin on a pull request, on the shipped file", () => {
     // 1.5.1 is a real published version, well-formed, and it clears the shape
-    // check. It sits below the tag this action ships (1.14.0) and is refused
+    // check. It sits below the tag this action ships (1.15.0) and is refused
     // here rather than several steps later at the gate itself.
     const refused = runValidate({ version: "1.5.1" }, PULL_REQUEST_EVENT);
     expect(refused.status).toBe(1);
     // Both numbers, for the same reason the npm floor names both.
     expect(refused.stdout).toContain("1.5.1");
-    expect(refused.stdout).toContain("1.14.0");
+    expect(refused.stdout).toContain("1.15.0");
     expect(refused.stdout).toMatch(/pull request/);
     expect(refused.stdout).toContain("REMOVE the `version` input");
     // The pull-request rule answers first, in its own words, and the floor
@@ -1628,34 +1628,35 @@ describe("action.yml validates its inputs, pinning the gate backward on a pull r
     const run = runValidateScript(future, { version: "1.5.2" }, PULL_REQUEST_EVENT);
     expect(run.status).toBe(1);
     expect(run.stdout).toContain("1.5.2");
-    expect(run.stdout).toContain("1.15.0");
+    expect(run.stdout).toContain("1.16.0");
     expect(run.stdout).toMatch(/pull request/);
     expect(run.stdout).toContain("REMOVE the `version` input");
   });
 
   it("refuses a pull request pinned to a lower patch at the same major.minor", () => {
-    // On the shipped file this arm cannot be reached: the tag is 1.14.0, a
+    // On the shipped file this arm cannot be reached: the tag is 1.15.0, a
     // patch of 0, so no version sits at the same major.minor below it. What
-    // the shipped file does refuse is the release this tag replaces: 1.13.1
+    // the shipped file does refuse is the release this tag replaces: 1.14.0
     // is published, well-formed, and one minor below the tag, so the minor
-    // leg of the comparison turns it away.
-    const shipped = runValidate({ version: "1.13.1" }, PULL_REQUEST_EVENT);
+    // leg of the comparison turns it away. It is also the floor that holds on
+    // every event, which it clears, so the refusal is this rule's alone.
+    const shipped = runValidate({ version: "1.14.0" }, PULL_REQUEST_EVENT);
     expect(shipped.status).toBe(1);
-    expect(shipped.stdout).toContain("1.13.1");
     expect(shipped.stdout).toContain("1.14.0");
+    expect(shipped.stdout).toContain("1.15.0");
     expect(shipped.stdout).toMatch(/pull request/);
     expect(shipped.stdout).toContain("REMOVE the `version` input");
 
     // The same-minor-lower-patch arm itself is driven on a patched copy.
-    // Raising the tag's patch leg by 2 makes the tag 1.14.2 and 1.14.1 (same
+    // Raising the tag's patch leg by 2 makes the tag 1.15.2 and 1.15.1 (same
     // major.minor, lower patch) a case that arm alone must catch, whatever
-    // patch the shipped tag carries. 1.14.1 clears the floor that holds on
+    // patch the shipped tag carries. 1.15.1 clears the floor that holds on
     // every event, so the refusal is this arm's and nothing else's.
     const patched = scriptWithPatchOverride();
-    const run = runValidateScript(patched, { version: "1.14.1" }, PULL_REQUEST_EVENT);
+    const run = runValidateScript(patched, { version: "1.15.1" }, PULL_REQUEST_EVENT);
     expect(run.status).toBe(1);
-    expect(run.stdout).toContain("1.14.1");
-    expect(run.stdout).toContain("1.14.2");
+    expect(run.stdout).toContain("1.15.1");
+    expect(run.stdout).toContain("1.15.2");
     expect(run.stdout).toMatch(/pull request/);
     expect(run.stdout).toContain("REMOVE the `version` input");
   });
@@ -1666,28 +1667,35 @@ describe("action.yml validates its inputs, pinning the gate backward on a pull r
     // event, a push run is as author-controlled as a pull request already is,
     // which is scope, not safety.
     //
-    // The helper advances the tag to one minor past the shipped one, so
-    // 1.14.0 and 1.14.9 sit below the tag there. Both clear the floor that
-    // holds on every event (1.14.0), so what is shown is this rule's scope:
-    // a push run may pin below the tag, and a pull request may not.
-    const future = scriptWithFutureTag();
-    for (const belowTag of ["1.14.0", "1.14.9"]) {
-      expect([
-        belowTag,
-        runValidateScript(future, { version: belowTag, paths: "src/app.ts" }, PUSH_EVENT).status,
-      ]).toEqual([belowTag, 0]);
-      expect([
-        belowTag,
-        runValidateScript(future, { version: belowTag }, PULL_REQUEST_EVENT).status,
-      ]).toEqual([belowTag, 1]);
+    // On the shipped file 1.14.0 and 1.14.9 sit below the tag (1.15.0) and
+    // clear the floor that holds on every event (1.14.0), so what is shown is
+    // this rule's scope: a push run may pin below the tag, and a pull request
+    // may not. The helper advances the tag to one minor past the shipped one,
+    // so there the shipped version and its later patches are below the tag
+    // too.
+    const cases: Array<[string, string[]]> = [
+      [validateScript, ["1.14.0", "1.14.9"]],
+      [scriptWithFutureTag(), ["1.14.0", "1.15.0", "1.15.9"]],
+    ];
+    for (const [script, versions] of cases) {
+      for (const belowTag of versions) {
+        expect([
+          belowTag,
+          runValidateScript(script, { version: belowTag, paths: "src/app.ts" }, PUSH_EVENT).status,
+        ]).toEqual([belowTag, 0]);
+        expect([
+          belowTag,
+          runValidateScript(script, { version: belowTag }, PULL_REQUEST_EVENT).status,
+        ]).toEqual([belowTag, 1]);
+      }
     }
   });
 
   it("allows pinning forward on a pull request, and orders numerically", () => {
-    // The helper advances the tag by one minor, so the floor here is 1.15.0.
-    // 1.15.0 and 1.16.0 order above 1.9.x numerically, not as text.
+    // The helper advances the tag by one minor, so the floor here is 1.16.0.
+    // 1.16.0 and 1.17.0 order above 1.9.x numerically, not as text.
     const future = scriptWithFutureTag();
-    for (const ok of ["1.15.0", "1.15.1", "1.16.0", "2.0.0", "10.0.0"]) {
+    for (const ok of ["1.16.0", "1.16.1", "1.17.0", "2.0.0", "10.0.0"]) {
       expect([
         ok,
         runValidateScript(future, { version: ok }, PULL_REQUEST_EVENT).status,
@@ -1704,12 +1712,12 @@ describe("action.yml validates its inputs, pinning the gate backward on a pull r
     expect(runValidate({}, PULL_REQUEST_EVENT).status).toBe(0);
     // 1.10.0 is the case a lexicographic comparison gets wrong: it sorts
     // below 1.9.0 as text and above it as a version. It is refused as
-    // below the shipped tag (1.14.0), as 1.9.0 is, and so is 1.13.1, the
+    // below the shipped tag (1.15.0), as 1.9.0 is, and so is 1.14.0, the
     // release this tag replaces.
-    for (const ok of ["1.14.0", "1.14.1", "1.15.0", "2.0.0"]) {
+    for (const ok of ["1.15.0", "1.15.1", "1.16.0", "2.0.0"]) {
       expect([ok, runValidate({ version: ok }, PULL_REQUEST_EVENT).status]).toEqual([ok, 0]);
     }
-    for (const older of ["1.13.1", "1.13.0", "1.12.0", "1.11.0", "1.10.6", "1.10.5", "1.10.4", "1.10.3", "1.10.2", "1.10.1", "1.10.0", "1.9.0", "1.8.1"]) {
+    for (const older of ["1.14.0", "1.13.1", "1.13.0", "1.12.0", "1.11.0", "1.10.6", "1.10.5", "1.10.4", "1.10.3", "1.10.2", "1.10.1", "1.10.0", "1.9.0", "1.8.1"]) {
       expect([older, runValidate({ version: older }, PULL_REQUEST_EVENT).status]).toEqual([
         older,
         1,
