@@ -7,7 +7,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-## [1.14.0] - 2027-01-03
+## [1.14.0] - 2026-12-30
 
 This release is numbered 1.14.0, a minor, as a stated exception to
 docs/release/stability-policy.md: by that policy's table part of it is a
