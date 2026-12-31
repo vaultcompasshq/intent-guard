@@ -2,11 +2,14 @@
 import { execFileSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import {
+  CommittedRepositoryError,
+  GIT_PINS,
   buildBrief,
   freezeContract,
   gitSpawnEnv,
   isContractFrozen,
   readContract,
+  refuseCommittedRepository,
   writeContract,
   writeIndex,
 } from "@vaultcompass/intent-guard-core";
@@ -68,8 +71,9 @@ function parseArgs(argv: string[]) {
 }
 
 function gitUser(projectRoot: string): string {
+  refuseCommittedRepository(projectRoot);
   try {
-    return execFileSync("git", ["config", "user.name"], {
+    return execFileSync("git", [...GIT_PINS, "config", "user.name"], {
       cwd: projectRoot,
       env: gitSpawnEnv(),
       encoding: "utf8",
@@ -152,5 +156,5 @@ async function main() {
 
 main().catch((err) => {
   console.error((err as Error).message);
-  process.exit(1);
+  process.exit(err instanceof CommittedRepositoryError ? 2 : 1);
 });

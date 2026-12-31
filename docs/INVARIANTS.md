@@ -22,8 +22,8 @@ sentence is a record of a mutation run.
 The accepted shape is `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`.
 It is written in the input description at
 `action.yml#inputs.version.description`, and it is the match in
-`action.yml#runs.steps.validate`, made there once and then again in the
-pull-request check. The second match does not reuse `BASH_REMATCH` from the
+`action.yml#runs.steps.validate`, made there once and then again before the
+two version comparisons, the pull-request rule and the floor. The second match does not reuse `BASH_REMATCH` from the
 first: a comment beside it says the array is read again on purpose. A
 leading-zero form does not match, which is the point of `[1-9][0-9]*` rather
 than `[0-9]+`.
@@ -39,12 +39,12 @@ red when one of the version-shape lines is replaced by a commented copy" and
 in that file has its own `goes red when this line is replaced by a commented
 copy` test.
 
-The default is `1.13.1` at `action.yml#inputs.version.default`.
+The default is `1.14.0` at `action.yml#inputs.version.default`.
 
 ## On a pull request, `version` may not pin older than this tag's scanner
 
 `IG_TAG_SCANNER_MAJOR`, `IG_TAG_SCANNER_MINOR` and `IG_TAG_SCANNER_PATCH`
-are `1`, `13` and `1` in `action.yml#runs.steps.validate`. `IG_TAG_SCANNER`
+are `1`, `14` and `0` in `action.yml#runs.steps.validate`. `IG_TAG_SCANNER`
 is assembled from those three in the same step. The comparison that refuses an
 older pin (it sets `IG_PR_VERSION_OK`) and the error that names both versions
 are in that step too. The comparison runs only when `GITHUB_BASE_REF` is
@@ -58,6 +58,57 @@ comment above the constant in `action.yml#runs.steps.validate` says so. Self-tes
 inside this repository are the usual reason to reference it that way. The
 drift check pins the three assignment lines as executable lines, so a
 comment that repeats `IG_TAG_SCANNER_MINOR=5` does not keep the pin green.
+
+## On every event, `version` may not be below 1.14.0
+
+The pull-request rule above compares with the gate the tag ships and holds on
+one event. It leaves a push, a schedule or a manual run free to pin any
+published gate. 1.14.0 is the first gate that carries the checks the action
+relies on: the closed list of names `--base` and `--trust-base` accept, each
+resolved once to a commit id, and the check that the project directory is the
+one that was named. An older gate chosen through the `version` input runs
+without them, whatever the event. So `action.yml#runs.steps.validate` refuses
+a `version` below `IG_SCANNER_FLOOR` (1.14.0) on every event, and nothing is
+installed or run.
+
+- `IG_SCANNER_FLOOR_MAJOR`, `IG_SCANNER_FLOOR_MINOR` and
+  `IG_SCANNER_FLOOR_PATCH` are `1`, `14` and `0`. They are constants of their
+  own and do not move with each release. They are raised only when a release
+  adds a check an older gate must not be allowed to skip. A patch release
+  moves `IG_TAG_SCANNER_*` and leaves the floor, so after a 1.14.1 a push run
+  may pin 1.14.0 and a pull request may not.
+- The floor is never above the tag scanner. If it were, the `version` default
+  would be refused and every consumer with no `version` input would go red.
+- The comparison is accept-only-if (it sets `IG_FLOOR_OK`) and component by
+  component, for the reasons given in the comments on the pull-request rule,
+  and both comparisons read the same re-match of the input, which sits outside
+  the pull-request test.
+- It comes after the pull-request rule in the step. A pull request below the
+  tag scanner is answered by that rule, in its words, and the floor answers
+  every other event.
+- The refusal names the version asked for and the floor, says an older gate
+  would run without the checks, and gives both remedies: remove the `version`
+  input, or raise it to the floor or newer.
+
+What it costs: a workflow that pins a `version` below 1.14.0 and moves to an
+action tag at or above v1.14.0 fails at validate on every event, where it
+failed only on a pull request before. A workflow that stays on an older action
+tag is not reached: the floor is in `action.yml`, so it holds for the runs of
+this tag and later ones only. It does not cover the workflow file itself,
+which can still name an older action tag or drop the step, and a local-path
+reference reads the constant from the tree being judged, as for the rule
+above.
+
+Pinned by `examples/validate-action.test.ts` (describe block "action.yml
+validates its inputs, the gate floor on every event", "refuses a version below
+the floor off a pull request, and says why and what to do", "accepts the
+floor, the default and anything above it off a pull request", "does not move
+when the tag does", "is never above the gate this tag ships", "refuses when a
+comparison cannot be made, instead of letting the version through" and "writes
+the floor accept-only-if, after the pull-request rule"). 1.9.0 is among the
+refused versions: it sorts above 1.14.0 as text. The drift check pins the
+three assignment lines, `IG_FLOOR_OK=0` and the line that tests it, as
+executable lines.
 
 ## npm older than 10.5.2 is refused before install
 
@@ -111,7 +162,7 @@ publishing new packages; that same section still records that history,
 naming `IG_TAG_SCANNER` as 1.5.2 on the 1.5.3 tag. The installed
 version is the `version` input default (`action.yml#inputs.version.default`),
 the scanner constant in `action.yml#runs.steps.validate`, and the package
-version `1.13.1`, the `version` key of `package.json`,
+version `1.14.0`, the `version` key of `package.json`,
 `packages/cli/package.json`, `packages/core/package.json`,
 `packages/schema/package.json` and `packages/skill/package.json`. Whenever a future action-only tag moves
 `action.yml` without a package release, this section goes stale again the
@@ -207,6 +258,11 @@ larger than 1 MB", "passes quietly outside a git repository, as before" and
 "exits 2 on any other git failure"); the first uses a real 1.3 MB list, not an
 injected size.
 
+`--staged` compares the index with the commit HEAD is at, by id, and with the empty
+tree before the first commit (`packages/core/src/base-ref.ts#stagedBase`), so a tag
+named HEAD is never read. Pinned by "lists every staged path, whatever a tag named
+HEAD holds" in `packages/skill/tests/pull-request-change.test.ts`.
+
 `--staged` and `--base` list a moved submodule pointer whatever `ignore`
 setting the repository carries for it: both diffs pass
 `--ignore-submodules=none` (`packages/skill/src/changed-paths.ts#stagedPaths` and
@@ -222,9 +278,9 @@ config").
 `--base` ends its revisions with `--` (`packages/skill/src/changed-paths.ts#basePaths`),
 so a file named like the range is not read as one. Pinned by "judges a branch
 that adds a file named like the range it is diffed with" in
-`packages/skill/tests/base-ref.test.ts`. `basePaths` refuses a ref that starts
-with a dash itself, exit 2, because git
-reads `-Sxyz...HEAD` as an option and lists nothing. Pinned by `refuses a --base
+`packages/skill/tests/base-ref.test.ts`. A name that starts
+with a dash is refused before git sees it, exit 2, in `basePaths` too when it is
+handed a name rather than a resolved base. Pinned by `refuses a --base
 value that starts with a dash (-Sxyz) as could-not-run` and its `-Gnomatch`,
 `-O/dev/null`, `-p` and `-R` twins, by "refuses a dash-leading ref inside
 basePaths itself, not only in the caller" in
@@ -232,54 +288,223 @@ basePaths itself, not only in the caller" in
 value that starts with a dash as could-not-run" in the same file. That refusal is exit 2 only for a
 value with a single leading dash: the parser in `packages/skill/src/check-cli.ts`
 reads a `--base` or `--trust-base` value that starts with `--` as a missing
-value and answers with the usage text and exit 1, like any usage error.
+value and answers with the usage text and exit 1, like any usage error. An
+empty value is a name, and is refused with exit 2.
 
 ## Every git call the TypeScript code makes runs with replace refs disabled
 
 `packages/core/src/git-env.ts#gitSpawnEnv` returns the environment for
 every git child process the packages spawn: `GIT_NO_REPLACE_OBJECTS=1`, and
 `core.useReplaceRefs=false` appended to the caller's `GIT_CONFIG_COUNT`
-entries, so repository config cannot turn replace refs back on. No git
-argument changes. It is passed as `env` at every `git` spawn in
+entries, so repository config cannot turn replace refs back on. It also names
+a graft file that cannot exist, so a commit's parents are the ones it records.
+It is passed as `env` at every `git` spawn in
 `packages/skill/src/changed-paths.ts`, `packages/skill/src/freeze-cli.ts`,
-`packages/core/src/trust-base.ts` and `packages/core/src/hook.ts`. A git older
-than 2.31 ignores `GIT_CONFIG_COUNT`. On git 2.31 or newer, replace refs are
-disabled for every git call the tool makes; on an older git only the first
-variable applies, which repository configuration can override, so git 2.31 or
-newer is required for that protection.
+`packages/core/src/base-ref.ts` and `packages/core/src/hook.ts`. Every one of
+those calls also passes `-c core.useReplaceRefs=false`, `-c core.commitGraph=false`
+and `-c safe.bareRepository=explicit` (`packages/core/src/base-ref.ts#GIT_PINS`),
+which hold on a git older than 2.31, where `GIT_CONFIG_COUNT` is ignored.
 Pinned by `packages/skill/tests/base-ref.test.ts` (describe block "replace refs
 do not change what the gate lists", "--staged still lists a staged file when a
 replace ref makes the cached diff empty", "--staged still lists it when
 repository config turns replace refs on" and "--base still lists a committed
-file when a replace ref shows the tip as the base"). The second is red with
-only the first variable set; all three go red with the environment removed from
-the helper.
+file when a replace ref shows the tip as the base"), and by "a replace ref and a
+graft change nothing", "uses one commit throughout when the refs move during
+the run" and "with both flags, --staged and an archived contract" in `packages/skill/tests/base-name.test.ts`.
 
-## A trust-base read is never redirected by a dash or a file name
+## A directory of ordinary files is never the repository
 
-Every git call in `packages/core/src/trust-base.ts` that takes a ref refuses
-one that starts with a dash before git sees it
-(`packages/core/src/trust-base.ts#refuseDashRef`, called in
-`packages/core/src/trust-base.ts#resolve` for rev-parse,
-`packages/core/src/trust-base.ts#readFileAtRef` for show and
-`packages/core/src/trust-base.ts#treeEntry` for ls-tree), with a
-`TrustBaseError`, which every CLI turns into exit 2. Pinned by
-`packages/core/tests/trust-base-refs.test.ts` (describe block "trust-base
-git calls refuse a dash-leading ref") and by "refuses a --trust-base
-value that starts with a dash, by name" in
-`packages/skill/tests/trust-base.test.ts`.
+git takes a directory for a repository when it holds a `HEAD`, an `objects` and
+a `refs`, and those can be ordinary files of the change being judged. Neither
+the CLI nor the session hooks use such a directory, by two independent means:
 
-`git show` ends its revision with `--` (`packages/core/src/trust-base.ts#readFileAtRef`),
-so a file in the
-tree named like `main:./.intent-guard/config.yaml` does not make the read fail.
-A control file or archived contract that `ls-tree` lists but `git show` cannot
-read is a `TrustBaseError` (`packages/core/src/trust-base.ts#readListedBlob`, used in
+- `-c safe.bareRepository=explicit` on every git call
+  (`packages/core/src/base-ref.ts#GIT_PINS`), and the same setting through
+  `GIT_CONFIG_COUNT` in `integrations/hooks/conductor-lib.sh`. git reads it from
+  2.38.
+- A check before git is started in a directory
+  (`packages/core/src/committed-repository.ts#refuseCommittedRepository`, and
+  `integrations/hooks/conductor-lib.sh#intent_guard_refuse_committed_repository`
+  in the hooks), whatever the git version. From the real path of the project it
+  walks up to the first directory with a `.git`; a directory before that with a
+  `HEAD` and a `refs` or a `commondir`, or a `HEAD` alone when `GIT_COMMON_DIR` is
+  set, is exit 2 with one line that names it. The check is skipped when `GIT_DIR`
+  is set, because git then looks for no other repository.
+
+A command or mode that asks git nothing (`check` with only `--paths`, `doctor`
+and `hook install` below the checkout root) is not refused and starts no git.
+The Stop hook blocks every time, in a loop or not; SessionStart records nothing.
+
+Pinned by `packages/skill/tests/committed-repository.test.ts`: "is refused in
+every command and mode, by --project and by working directory", "is refused the
+same way by a git that does not know safe.bareRepository", "is refused when
+committed, and when the project is further below it", "is refused when a
+commondir file says where the objects and refs are", "is refused wherever the
+environment says the objects and refs are, and with dangling links", "freeze does
+not take the approver name from it", "report --with-secrets does not start
+vault-guard in it", "the commands and modes that ask git nothing start no git",
+"the session hooks refuse it, also with a git that does not know
+safe.bareRepository", "in every command and mode, hook install, freeze and
+doctor included", "in the session hooks, through the environment", "a linked
+worktree and a submodule checkout, at the root and below it", "files named HEAD,
+objects and refs at the checkout root, and either alone below it" and "a GIT_DIR
+in the environment is used, as git itself does" in
+`packages/skill/tests/committed-repository.test.ts`.
+
+## The base is resolved once, from a name that can mean one thing only
+
+`--trust-base` and `--base` follow one rule
+(`packages/core/src/base-ref.ts#resolveRunBases`, called by `check` and `report`
+before anything else is read; `drift` has only `--trust-base`, through
+`packages/core/src/trust-base.ts#loadTrustedControls`). Each name is resolved
+once, to a commit id, and only commit ids reach git after that: the tree
+listings, and both ends of the `--base` diff. One name given to both flags is
+one lookup. The name stays in messages, reports and JSON.
+
+What is accepted is a closed list
+(`packages/core/src/base-ref.ts#resolveName`), and everything else is exit 2 with
+a line that says what to pass:
+
+- a full commit id, of the length this repository uses;
+- a full ref name (`refs/...`) that `git for-each-ref` lists under exactly that
+  name;
+- a short name that is one local branch or one remote branch, and no tag;
+- `HEAD`, taken from `git symbolic-ref` and `git show-ref --verify` on the full
+  ref name it gives, or from the detached id
+  (`packages/core/src/base-ref.ts#headCommit`).
+
+Each may be followed by parent steps (`~1`, `^2`) or `^{commit}`, applied to the
+object id and never to the name. Refused by shape before git is asked anything
+(`packages/core/src/base-ref.ts#splitName`): an empty value, a leading dash, a
+colon, `..`, `@{`, a backslash, white space, a control character and any other
+`^` form. Refused whatever refs exist: `@`, `FETCH_HEAD` and its kind, a name
+starting `heads/`, `tags/` or `remotes/`, and the name of a remote alone. Also
+refused: a name only a tag has, a local branch written like a remote one when
+the remote one is missing (`origin/x` counts as one with no remote configured),
+and `refs/remotes/<remote>/HEAD` when it is not a
+symbolic ref. A git call that fails is exit 2, never "no such ref".
+
+A base that is `HEAD`, or another commit with `HEAD`'s tree, is refused for
+`--trust-base`, and for `--base` when `--trust-base` is given too
+(`packages/core/src/base-ref.ts#refuseHead`). `--base` alone may be `HEAD`; the
+run says so on stderr (`packages/core/src/base-ref.ts#diffBaseNote`), and stdout
+does not change.
+
+Pinned by `packages/skill/tests/base-name.test.ts`, which runs each row for both
+flags through the built CLI and checks which commit was used: "accepts main,
+origin/main, the full names and a full id", "applies parent steps to the
+commit", "refuses origin/main, with or without parent steps, when a tag has the
+name too", "refuses a name only a tag has, and takes the tag by its full name",
+"does not look for a full ref name anywhere else", "refuses origin/main when a
+local branch has the name, with and without the remote one", "does not take a
+ref nested below the name for the name", "names the remote branch when only that
+one has the short name", "refuses reserved
+names whatever refs carry them", "HEAD is where HEAD points, not a branch or tag
+of that name", "HEAD with no commit is refused even when a tag is named HEAD",
+"takes origin/HEAD only when it is a symbolic ref", "refuses a shortened commit
+id", "refuses an id of the other length in a SHA-1 and in a SHA-256 repository",
+"uses one commit throughout when the refs move during the run", "a git call that
+fails is exit 2, never a missing ref", "refuses an empty value, a dash, a colon,
+a range, white space and a backslash", "refuses @, an upstream and a reflog
+position" and "refuses every suffix but parent steps and a peel to a commit", "an empty value is
+exit 2 in check and in report", "one name given to both flags is one commit, also
+when the ref moves in between" and "a tree that cannot be read in the comparison
+with HEAD is exit 2" in `packages/skill/tests/base-name.test.ts`; and for the HEAD table
+by "--trust-base: refused, by commit and by tree", "--base with --trust-base:
+refused, by commit and by tree", "--base alone: allowed, said on stderr, and
+--json stays one JSON document" and "the Stop hook still works when the session
+has committed nothing" in the same file.
+
+Known limits. On a disk that ignores case (macOS by default), two remote
+branches whose names differ only in case share one file, so after a fetch either
+name can show the other's commit; only a full commit id is safe there. Two
+remotes where one name begins with the other can write the same remote-tracking
+ref. `HEAD~1` on a pull request is a commit the pull request chose; it is for
+local use.
+
+## The change list covers every merge base, and only names it can tell apart
+
+`--base` lists the union of the diffs from every commit `git merge-base --all`
+gives to the head commit (`packages/skill/src/changed-paths.ts#basePaths`). No
+merge base is exit 2. git's output is read as bytes, and a name that is not valid
+UTF-8 is exit 2 with the name escaped, for `--staged` too
+(`packages/skill/src/changed-paths.ts#splitPaths`); `--paths` refuses a name that
+holds U+FFFD. In a shallow repository `--base` with `--trust-base` is exit 2
+(`packages/core/src/base-ref.ts#isShallow`), and `--base` alone says on stderr that
+the list may be incomplete (`packages/core/src/base-ref.ts#diffBaseNote`). Pinned
+by `packages/skill/tests/pull-request-change.test.ts` ("is the union over every
+merge base", "is could-not-run with no merge base at all", "is refused when a name
+in it is not valid UTF-8" and "is refused in a shallow repository with
+--trust-base, and a warning without").
+
+## In pull-request mode the project directory is the one that was named
+
+With `--trust-base` (`packages/core/src/base-ref.ts#refuseMovedProject`, before
+the ref is looked up) exit 2 is the answer when:
+
+- a symlink on the way to the project directory lies inside a git working tree
+  (`packages/core/src/project-path.ts#linkedProjectIssue`). Both the `--project`
+  value and `PWD`, when it names the working directory, are followed one link at a
+  time, up to 40 links. A link outside any repository is fine;
+- the project is in a submodule, by `git rev-parse
+  --show-superproject-working-tree`. The directories above the submodule are
+  first held to the rule in "A directory of ordinary files is never the
+  repository". A git directory under `.git/modules/` counts as a submodule too. A
+  `.git` in a parent directory does not: a clone or a worktree kept inside a
+  checkout is ordinary;
+- git cannot answer one of these questions.
+
+The Action walks its `project` input before the tool starts, when the run has a
+trust base (`action.yml#runs.steps.run`). It refuses a symlink on it. When the
+event has a pull request head, the repository the project is in has to contain
+that commit (see "On a pull request the Action passes the base commit, by id"), so
+a checkout below the workspace root is accepted, also beside another one, and a
+submodule is not: its commit is part of the pull request's own tree, so it cannot
+have the head in its history. A submodule moved to another commit after checkout
+can, and is left to the CLI's own refusal above. When the event has no pull
+request head, a directory with a `.git` entry is refused if a directory above it,
+up to the workspace root, has one too. Pinned by `examples/validate-action.test.ts`
+("is found in a checkout below the workspace root", "is found in a second
+checkout, beside the base branch at the workspace root", "is not looked for in a
+submodule of a fork" and "refuses a project inside another repository when the
+event has no pull request to look for"). Without `--trust-base`
+nothing changes.
+
+NOT claimed: that a linked working directory is always seen. When a CI runner
+starts the step inside a linked directory and `PWD` does not say so, the tool
+cannot tell. Name the project as an argument from the root of the checkout. When
+the project is below the top of the repository and `PWD` does not name the working
+directory, one line on stderr names the directory that was judged
+(`packages/core/src/project-path.ts#judgedProjectNote`).
+
+Pinned by `packages/skill/tests/pull-request-change.test.ts` ("is refused when a
+link inside the checkout leads to it", "is refused through a link outside that
+leads to a link inside, and in a loop of links", "is accepted through links
+outside any repository, and with no PWD or another PWD", "is refused when it is a
+submodule, at its root and below it", "is refused when its git directory is one
+git keeps for submodules", "is refused when git cannot say where it is", "is
+accepted as a clone of its own inside another checkout", "is named on stderr when
+it is below the top and PWD does not say how it was reached" and "is accepted in a
+linked worktree inside a bare repository") and by "refuses a project reached through a symlink in the
+checkout on a pull request" in `examples/validate-action.test.ts`.
+
+## A trust-base read is by object id, and a failed read is not an absent file
+
+A control file or archived contract is looked up with `git ls-tree` on the
+resolved commit (`packages/core/src/trust-base.ts#treeEntry`) and read with `git
+cat-file blob` by the object id the listing gives
+(`packages/core/src/trust-base.ts#readListedBlob`, used in
 `packages/core/src/trust-base.ts#readControlFileAtRef` and
-`packages/core/src/trust-base.ts#readArchivedContractAtRef`), never empty text and never "no
-such file". So is an `ls-tree` that exits non-zero
-(`packages/core/src/trust-base.ts#treeEntry`); only a listing that succeeds and
-names nothing means the base
-carries no such file. Pinned by `packages/skill/tests/trust-base.test.ts`
+`packages/core/src/trust-base.ts#readArchivedContractAtRef`), so no file name in
+the checkout is part of the read. A listed file that cannot be read, and an
+`ls-tree` that exits non-zero, are a `TrustBaseError`, which every CLI turns into
+exit 2; only a listing that succeeds and names nothing means the base carries no
+such file. A base `config.yaml` that is not a regular file is the same
+`ConfigError` as without `--trust-base`, and an archived contract that is not a
+regular file, not YAML or not a contract is one line and exit 2; pinned by
+"config.yaml is refused the way it is without --trust-base" and "an archived
+contract that cannot be used is one line and exit 2" in
+`packages/skill/tests/pull-request-change.test.ts`. Pinned by `packages/skill/tests/trust-base.test.ts`
 (describe block "a file named like a revision does not change a trusted read", "reads the
 base config, not the defaults, when the head adds a file named after it",
 "reads the base contract when the head adds a file named after it", "reads the
@@ -290,6 +515,13 @@ could-not-run when a control file is listed at the base but cannot be read" and
 "throws when the ref's tree cannot be listed" in
 `packages/core/tests/trust-base-refs.test.ts`, with "still returns null for a
 path the ref simply does not carry" in the same file guarding the absent case.
+
+The exported readers that take a ref on its own resolve it by the rule above
+(`packages/core/src/base-ref.ts#namedCommit`), so each refuses a name that starts
+with a dash. Pinned by `packages/core/tests/trust-base-refs.test.ts` (describe
+block "trust-base git calls refuse a dash-leading ref") and by "refuses a
+--trust-base value that starts with a dash, by name" in
+`packages/skill/tests/trust-base.test.ts`.
 
 ## Under `--trust-base` the contract judged is the base's, and only the base's
 
@@ -356,7 +588,7 @@ them as `--paths`, each as `./<path>`
 (`integrations/hooks/conductor-lib.sh#intent_guard_classify_paths`) so a leading
 `-` is not read as a flag, in arguments under
 `integrations/hooks/conductor-lib.sh#INTENT_GUARD_PATHS_CHUNK_BYTES` (96 KiB). With
-the empty tree as the baseline, where git refuses a three-dot range, every path
+the empty tree as the baseline, which `--base` cannot take, every path
 goes through `--paths` instead (`integrations/hooks/conductor-lib.sh#intent_guard_gate_args`). A git
 failure returns non-zero (`integrations/hooks/conductor-lib.sh#intent_guard_collect`),
 and so does a failed sort of the listings
@@ -380,6 +612,25 @@ three shapes a `--paths` entry cannot take: a comma, a backslash, and a
 trailing `/` (an untracked directory holding its own repository). A list
 longer than `integrations/hooks/conductor-lib.sh#intent_guard_paths_budget` (at most 256
 KiB) is the fourth (`integrations/hooks/conductor-lib.sh#intent_guard_gate_args`).
+
+A path whose name the gate cannot judge blocks every stop, on every route, with
+a message that says to rename the file
+(`integrations/hooks/conductor-lib.sh#intent_guard_name_reason`): a name that is
+not valid UTF-8, one that holds U+FFFD, and one with non-ASCII characters when
+there is no `iconv` to check it. Committed and staged names are checked too
+(`integrations/hooks/conductor-lib.sh#intent_guard_list_has_bad_name`). When one
+is found, every path goes through `--paths` for that stop, so the rest is still
+judged. Pinned by `packages/skill/tests/pull-request-change.test.ts` ("a staged
+and a committed name that is not valid UTF-8, with the other paths still
+judged", "a name that holds U+FFFD itself, untracked, staged and committed", "a
+non-ASCII name when there is no iconv to check it", "before the first commit too"
+and "names such a path as one the Stop hook cannot pass").
+
+The hooks read HEAD the way the CLI does
+(`integrations/hooks/conductor-lib.sh#intent_guard_head_commit`), and list
+committed work from every merge base. Pinned by "do not take a tag named HEAD for
+the commit" and "is the union in the Stop hook's own listing too" in the same file.
+
 The Stop check runs the gate on
 the rest and names each one on stderr.
 
@@ -442,9 +693,12 @@ work-tree diffs, which pass `untracked`
 and the lines from
 `integrations/hooks/conductor-lib.sh#intent_guard_config_index` to
 `integrations/hooks/conductor-lib.sh#GIT_CONFIG_COUNT` add
-`core.useReplaceRefs=false` to the environment's `GIT_CONFIG_COUNT` entries,
-after any already there, for every git call the hooks make and for the gate
-they run. Revisions are ended with `--`
+`core.useReplaceRefs=false` and `core.commitGraph=false` to the environment's
+`GIT_CONFIG_COUNT` entries, after any already there, for every git call the
+hooks make and for the gate they run.
+`integrations/hooks/conductor-lib.sh#GIT_GRAFT_FILE` names a path that cannot
+exist, so no graft file is read. "in the session hooks, through the environment"
+in `packages/skill/tests/base-name.test.ts` pins all three. Revisions are ended with `--`
 (`integrations/hooks/conductor-lib.sh#intent_guard_gate_args`). Pinned by
 `examples/validate-integrations.test.ts` (describe block "stop hook and
 repository git settings", "blocks
@@ -649,10 +903,50 @@ protected_paths carries a wildcard glob ending in '/'" in
 when a frozen contract carries a wildcard glob ending in '/', and says it
 protects nothing" in `packages/core/tests/gate-budget.test.ts`.
 
+## On a pull request the Action passes the base commit, by id
+
+When the `base` or the `trust-base` input is empty on a pull request, the run step
+(`action.yml#runs.steps.run`) fills it with a full commit id. On `pull_request`
+with GitHub's own merge checked out (HEAD is `github.sha`, two parents, the second
+the pull request's head) it is the first parent; otherwise it is the event's base
+commit. Either has to be in the checkout. A ref in the checkout never chooses it,
+since `origin` is the author's own repository when a fork is checked out:
+`refs/remotes/origin/<base branch>` is only compared with it. That ref has to be
+in the checkout too, and a contract, `config.yaml` or contracts archive that
+differs there, under `.intent-guard/` or `.conductor/` of the project, is exit 2.
+
+Before that, and with explicit inputs too, the event's pull request head has to be
+in the checkout: the commit checked out, a parent recorded in that commit (read
+from the commit object, so a shallow checkout has it), or an ancestor of it.
+Anything else is exit 2, since there is no change there to judge. The step runs
+git in the project directory, only after the `project` input has passed the check
+for links, and refuses a directory laid out as a repository without a `.git`,
+as the CLI does. An explicit input is passed as it is, and the comparison is
+skipped when `trust-base` is one. Events that carry no pull request are unchanged. One
+that carries a pull request and no base ref (`pull_request_review`) gets the check
+for the head and no default base ("is not needed on an event with a pull request
+and no base ref, but the pull request is").
+
+Pinned by `examples/validate-action.test.ts` (describe block "action.yml: the base
+commit of a pull request"). The list of files compared is held to what the
+commands read from the base by "are the ones the Action compares with the base
+branch" in `packages/skill/tests/pull-request-change.test.ts`.
+
+Known limits. The files are compared with the base branch as the checkout has it,
+so a rule that changes after the checkout is not seen until the next run. When a
+workflow checks out a fork, that comparison looks at the fork's branch: the run
+still uses the event's base commit, but a rule added to the base branch after it
+is not noticed, a limit the default checkout does not have. With the head checked
+out instead of GitHub's merge, the event's base commit can be older than the base
+branch the head was last merged with, and changes of the base branch then count as
+the pull request's; use the default merge checkout. An explicit `base` or
+`trust-base` input is only as good as the remote it was fetched from.
+
 ## The shipped Actions samples read the rules from the base
 
 Both `integrations/github-actions/*.yml.sample` files pass `--base
-"origin/$BASE_REF"` and `--trust-base "origin/$BASE_REF"` in their "Check
+"refs/remotes/origin/$BASE_REF"` and `--trust-base
+"refs/remotes/origin/$BASE_REF"` in their "Check
 intent + budget" step, and pin an exact intent-guard version rather than
 `@latest` in their install step
 (`integrations/github-actions/conductor-drift-ci.yml.sample#jobs.intent-guard-drift.steps`,

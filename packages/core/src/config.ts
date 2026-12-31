@@ -37,6 +37,15 @@ export function parseConfigText(text: string, origin: string): ConductorConfig {
   return config;
 }
 
+/** The refusal of a config path that is not a regular file, on disk or at a ref. */
+export function configNotAFile(origin: string, isSymlink: boolean): ConfigError {
+  return new ConfigError(
+    `Invalid ${origin}: it is ${isSymlink ? "a symlink" : "not a regular file"}. ` +
+      "Intent Guard reads its config from a file at that path, not through a " +
+      "link to somewhere else. Replace it with a regular file.",
+  );
+}
+
 const noticedOrigins = new Set<string>();
 
 /** Test seam: the deprecation notice is once per file per process. */
@@ -97,11 +106,7 @@ export function loadConfig(projectRoot: string): ConductorConfig {
     return { ...DEFAULT_CONDUCTOR_CONFIG };
   }
   if (!stat.isFile()) {
-    throw new ConfigError(
-      `Invalid ${path}: it is ${stat.isSymbolicLink() ? "a symlink" : "not a regular file"}. ` +
-        "Intent Guard reads its config from a file at that path, not through a " +
-        "link to somewhere else. Replace it with a regular file.",
-    );
+    throw configNotAFile(path, stat.isSymbolicLink());
   }
   return parseConfigText(readFileSync(path, "utf8"), path);
 }

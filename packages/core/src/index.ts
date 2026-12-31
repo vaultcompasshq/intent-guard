@@ -151,7 +151,6 @@ export {
   CONTRACT_PROPOSAL_LINE,
   CONTROL_INPUT_REASON_PREFIX,
   SELF_APPROVAL_REASON_PREFIX,
-  TrustBaseError,
   assertTrustBaseResolvable,
   controlShapeReason,
   isRegularFileMode,
@@ -165,6 +164,21 @@ export {
   type ControlShapeChange,
   type TrustedControls,
 } from "./trust-base.js";
+export {
+  CommittedRepositoryError,
+  refuseCommittedRepository,
+} from "./committed-repository.js";
+export {
+  GIT_PINS,
+  TrustBaseError,
+  diffBaseNote,
+  resolveDiffBase,
+  resolveRunBases,
+  resolveTrustBase,
+  stagedBase,
+  type NamedCommit,
+  type ResolvedBase,
+} from "./base-ref.js";
 export {
   runDoctor,
   type DoctorFinding,

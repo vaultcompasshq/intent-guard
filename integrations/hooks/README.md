@@ -118,7 +118,9 @@ Requirements:
 - How the change reaches the gate. Committed work since the baseline goes
   through the gate's own `--base`, and staged work through its own `--staged`;
   the gate reads both from git NUL-separated, so no file name and no number of
-  files keeps them from it. Only unstaged edits and untracked files go on the
+  files keeps them from it. The baseline is a full commit id. While the session
+  has committed nothing it is `HEAD`, which `--base` accepts on its own; the
+  gate says so in one line on stderr, and stdout is unchanged. Only unstaged edits and untracked files go on the
   command line as `--paths`, each as `./<path>` so a name starting with `-` is
   not read as a flag, without repeating anything the other two already carry,
   and split into arguments under 128 KiB. Some paths cannot be passed that
@@ -131,6 +133,14 @@ Requirements:
   route, since they reach the gate through `--staged` and `--base`. The comma
   and backslash test runs under `LC_ALL=C`, byte by byte, whatever the user's
   locale.
+- Names the gate cannot judge. Paths are compared as text, so a name that is not
+  valid UTF-8, or that holds U+FFFD, blocks every stop, whether the file is
+  untracked, unstaged, staged or committed in the session. So does a name with
+  non-ASCII characters when there is no `iconv` on `PATH` to check it. Rename the
+  file; staging it does not help. The other paths are still judged, through
+  `--paths` for that stop.
+- History with several merge bases between the baseline and `HEAD`: the change is
+  listed from every one of them.
 - When the session began before the repository's first commit, the baseline
   is the empty tree, which `--base` cannot take, so every changed path,
   committed and staged ones included, goes through `--paths`. A finding in
@@ -147,10 +157,16 @@ Requirements:
   so `ignore = all` for a submodule, in `.gitmodules` or in git config, does
   not hide a moved submodule pointer or an edit to a tracked file inside its
   checkout; untracked build output inside a submodule does not block. The
-  hooks also export `GIT_NO_REPLACE_OBJECTS=1` and `core.useReplaceRefs=false`
-  (through `GIT_CONFIG_COUNT`) to their own git calls and to the gate they
+  hooks also export `GIT_NO_REPLACE_OBJECTS=1`, `core.useReplaceRefs=false`,
+  `core.commitGraph=false` and `safe.bareRepository=explicit` (through
+  `GIT_CONFIG_COUNT`), and a `GIT_GRAFT_FILE`
+  that cannot exist, to their own git calls and to the gate they
   run, and the gate sets the same for every git call it makes (see
   Requirements above for older git). Revisions are ended with `--`, so a file named like the
   baseline commit id is read as a file.
+- A session started below the checkout root, in or under a directory that holds a
+  `HEAD` with a `refs` or a `commondir` of its own: both hooks exit 2 and name the
+  directory, before any git call. The Stop hook does so every time. Remove those
+  files, or start the session from the root of the checkout.
 - Cursor has no committed lifecycle hook config here; use the project rule plus
   the Git pre-commit hook for enforcement.

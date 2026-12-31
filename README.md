@@ -148,7 +148,7 @@ step; [action.yml](./action.yml) is the full version.
 # program judges it. Never npx or pnpm dlx from inside the checkout.
 - name: Install intent-guard
   working-directory: ${{ runner.temp }}
-  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.13.1
+  run: npm install -g --ignore-scripts --prefix "$RUNNER_TEMP/ig" @vaultcompass/intent-guard@1.14.0
 # The base branch name goes through env, never into the script text.
 - name: Check the pull request
   working-directory: ${{ runner.temp }}
@@ -156,8 +156,8 @@ step; [action.yml](./action.yml) is the full version.
     BASE_REF: ${{ github.base_ref }}
   run: |
     "$RUNNER_TEMP/ig/bin/intent-guard" check --project "$GITHUB_WORKSPACE" \
-      --base "origin/$BASE_REF" \
-      --trust-base "origin/$BASE_REF"
+      --base "refs/remotes/origin/$BASE_REF" \
+      --trust-base "refs/remotes/origin/$BASE_REF"
 ```
 
 The binary is called by absolute path: a bare `intent-guard` is looked up on
@@ -175,6 +175,17 @@ it. Pass the base branch, not `github.sha`: on a `pull_request` event that SHA
 is the merge commit, and a trust base that resolves to the head commit, or to a
 different commit carrying an identical tree, is refused with exit 2 rather than
 quietly putting the boundary back where it started.
+
+Both flags take the same names, and each is resolved once, to a commit id. Pass
+a full ref name (`refs/remotes/origin/main`) or a full commit id. A short name
+such as `origin/main` works while it is one branch and no tag has the same name.
+`HEAD` is accepted, usually with a parent step (`HEAD~1`); alone, only for
+`--base` without `--trust-base`.
+A bare tag name, a shortened commit id, `FETCH_HEAD`, `@{u}`, an `origin/x` that
+is only a local branch, and an `origin/HEAD` that is not a symbolic ref are
+refused with exit 2 and a line that says what to pass. On a disk that ignores case, as macOS
+disks do by default, pass a full commit id. The full list is in
+[How a base is named](./docs/cli-reference.md#how-a-base-is-named).
 
 For the pre-commit hook and a local run, behaviour is unchanged **except** that
 a control input which is not a regular file at the path it is named at is now
@@ -242,10 +253,63 @@ without publishing new packages. `vaultcompasshq/intent-guard@v1.13.1` installs
 tag as which workflow step you pinned, and check the `version` input default
 below for which package version that tag actually installs.
 
-`fetch-depth: 0` is not optional on a pull request. Both `--base` and
-`--trust-base` resolve a branch the default shallow checkout does not fetch, and
-without it intent-guard exits 2 and the job fails rather than falling back to
-judging the head against itself.
+The action passes a commit id for both flags, not a branch name: the commit
+GitHub merged the pull request onto when that merge is what is checked out (the
+default on `pull_request`), and otherwise the base commit the event names. The log
+shows the branch name beside it. A branch in the checkout never chooses it. The
+base branch can move on after that. If the contract, `config.yaml` or the
+contracts archive (in `.intent-guard/` or the older `.conductor/`) differs
+between that commit and the base branch in the checkout, the step exits 2 and
+asks for the branch to be updated. **An open pull request therefore goes red when
+the intent-guard rules on its base branch change, until it is updated from that
+branch.** Other changes on the base branch do not affect it.
+
+The checkout has to contain the pull request: its head commit has to be the
+commit checked out, a parent of it, or in its history. Otherwise there is nothing
+to judge and the step exits 2. That is the case with the default checkout on
+`pull_request_target`, which is the base branch.
+
+Use the default merge checkout. With the pull request's head checked out instead,
+the base commit the event names can be older than the base branch the head was
+last merged with, and the run then counts changes of the base branch as the pull
+request's.
+
+An explicit `base` or `trust-base` input is only as good as the remote it was
+fetched from. When the workflow checks out a fork, `origin` is the fork, and
+`refs/remotes/origin/main` is a branch the author of the pull request controls.
+
+When a pull request is retargeted to another base branch, GitHub does not run the
+check again unless the workflow lists `edited` in its `pull_request` types
+(`types: [opened, synchronize, reopened, edited]`).
+
+`fetch-depth: 0` is not optional on a pull request. The action needs the base
+commit and the base branch, which the default shallow checkout does not fetch,
+and without it intent-guard exits 2 and the job fails rather than falling back to
+judging the head against itself. A shallow checkout that does have the base is
+exit 2 as well when both flags are given, because the merge base may be missing
+from it.
+
+With `--trust-base`, a project that is a submodule, or that is reached through a
+symlink inside the checkout, is refused with exit 2. A checkout below the
+workspace root (`actions/checkout` with `path: src`, then `project: src`) is fine,
+also when another checkout is at the root: the repository the project is in has to
+be the one that contains the pull request. On an event with no pull request and a
+`trust-base` input, the action refuses a `project` in a repository nested in
+another one.
+
+**On every event, `version` may not be below `1.14.0`.** 1.14.0 is the first
+gate with the checks this action relies on: the closed list of names a base may
+be given, each resolved once to a commit id, and the check that the project
+directory is the one that was named. An older gate chosen through the `version`
+input would run without them, on a push or a schedule as much as on a pull
+request, so the validate step refuses it and nothing is run. On a pull request
+the bar is higher, as before: `version` may not be below the gate this action
+tag ships. The floor is a second constant in `action.yml` and does not move with
+each release. What it costs: a workflow that sets `version` below `1.14.0` and
+moves to this action tag fails at the validate step on every event, where it
+used to fail only on a pull request. The refusal names both numbers and says why.
+**Remove the `version` input, or raise it to `1.14.0` or newer.** A workflow
+that stays on an older action tag is not changed by this.
 
 The install step refuses npm older than **10.5.2**. Below that floor
 `npm audit signatures` reports a clean install of these packages as tampered,
@@ -272,11 +336,11 @@ binary rather than about the change. Run this on `ubuntu-latest` or
 
 | Input | Default | What it does |
 |-------|---------|--------------|
-| `version` | `1.13.1` | Exact version of `@vaultcompass/intent-guard` to install: three dot-separated numbers with no leading zeros, nothing else (the exact pattern is in `action.yml`). A dist-tag is refused: with one, the program judging a pull request is whichever the registry served that morning. So is anything npm would read as a path rather than a version, such as a value starting with `.` or ending in `.tgz`. |
+| `version` | `1.14.0` | Exact version of `@vaultcompass/intent-guard` to install: three dot-separated numbers with no leading zeros, nothing else (the exact pattern is in `action.yml`). A dist-tag is refused: with one, the program judging a pull request is whichever the registry served that morning. So is anything npm would read as a path rather than a version, such as a value starting with `.` or ending in `.tgz`. A value below `1.14.0` is refused on every event, and on a pull request a value below this default is. |
 | `project` | `.` | Project root, relative to the workspace. No `..`, no absolute path, no leading `-`. |
-| `base` | *(from the event)* | Ref the changed paths are measured against. On a `pull_request` event, `origin/$GITHUB_BASE_REF`. It decides which paths are judged, never where the rules are read from; the action warns on a run that has one and no trust base. |
+| `base` | *(from the event)* | Ref the changed paths are measured against. A full ref name or a full commit id; see [How a base is named](docs/cli-reference.md#how-a-base-is-named). On a `pull_request` event, the base commit, by id. It decides which paths are judged, never where the rules are read from; the action warns on a run that has one and no trust base. |
 | `paths` | *(empty)* | Explicit comma-separated paths instead of, or as well as, `base`. One line: a newline in the value is refused rather than read as another separator. |
-| `trust-base` | *(from the event)* | Ref the contract, config and contracts archive are read from. An explicit value redirects pull-request mode; there is no value that turns it off, and `off` is refused. |
+| `trust-base` | *(from the event)* | Ref the contract, config and contracts archive are read from. Named the same way as `base`. On a `pull_request` event, the same commit. An explicit value redirects pull-request mode; there is no value that turns it off, and `off` is refused. |
 | `require-frozen` | `true` | `false` stops a missing or unfrozen contract from blocking. With no contract at all, the action reports that nothing was checked instead of blocking (`intent-guard: skipped, nothing was checked`) and exits 0; an unfrozen contract is still scored. |
 | `json-output` | *(empty)* | Write the JSON result to this path and expose it as the `result-file` output. Left empty, the verdict is plain text in the job log. Not under `.github/`, which holds the files that decide how this gate runs. |
 
@@ -326,7 +390,7 @@ pnpm intent-guard -- rules audit --project .
 
 ## Status
 
-**Version:** `1.13.1`: stable CLI/API on npm (`@vaultcompass/intent-guard*`); see [docs/release/stability-policy.md](./docs/release/stability-policy.md)  
+**Version:** `1.14.0`: stable CLI/API on npm (`@vaultcompass/intent-guard*`); see [docs/release/stability-policy.md](./docs/release/stability-policy.md)  
 **Repository:** https://github.com/vaultcompasshq/intent-guard (public, MIT)
 
 **Packages:** `packages/schema` · `packages/core` · `packages/skill` · `packages/cli`

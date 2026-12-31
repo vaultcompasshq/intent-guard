@@ -94,19 +94,19 @@ describe("integration hook samples", () => {
     // The gate lists the change itself (--base reads git with -z). A list
     // built in shell from git output without -z would reach the budget
     // C-quoted for some names, which docs/INVARIANTS.md rules out.
-    expect(workflow).toContain('--base "origin/$BASE_REF"');
+    expect(workflow).toContain('--base "refs/remotes/origin/$BASE_REF"');
     // And reads its rules from the base, never from the branch it judges:
     // without --trust-base a pull request can loosen its own contract in the
     // commit being judged and pass. Same ref shape as action.yml passes.
-    expect(workflow).toContain('--trust-base "origin/$BASE_REF"');
+    expect(workflow).toContain('--trust-base "refs/remotes/origin/$BASE_REF"');
     expect(workflow).not.toContain("--paths");
     expect(workflow).not.toContain("--name-only");
 
     const pairedWorkflow = readText(
       "integrations/github-actions/conductor-vault-guard-ci.yml.sample",
     );
-    expect(pairedWorkflow).toContain('--base "origin/$BASE_REF"');
-    expect(pairedWorkflow).toContain('--trust-base "origin/$BASE_REF"');
+    expect(pairedWorkflow).toContain('--base "refs/remotes/origin/$BASE_REF"');
+    expect(pairedWorkflow).toContain('--trust-base "refs/remotes/origin/$BASE_REF"');
     expect(pairedWorkflow).not.toContain("--paths");
     expect(pairedWorkflow).not.toContain("--name-only");
     expect(pairedWorkflow).toContain(`@vaultcompass/intent-guard@${actionVersion}`);
@@ -115,7 +115,7 @@ describe("integration hook samples", () => {
     expect(pairedWorkflow).toContain("scan . --format text");
     // vault-guard reads .vault-guard.json from the base too, or a pull request
     // can silence it by editing that file in the commit being judged.
-    expect(pairedWorkflow).toContain('scan . --format text --trust-base "origin/$BASE_REF"');
+    expect(pairedWorkflow).toContain('scan . --format text --trust-base "refs/remotes/origin/$BASE_REF"');
   });
 
   // The 2026-10-28 docs audit's MB-1: npx or pnpm dlx from inside the
@@ -1433,9 +1433,13 @@ describe("stop hook path classification", () => {
     const locales = spawnSync("locale", ["-a"], { encoding: "utf8" }).stdout ?? "";
     const sjis = locales.split("\n").find((name) => /^ja_JP\.SJIS$/i.test(name));
     if (sjis === undefined) return; // the locale is not installed on this host
-    const result = issue("docs/\\225\\\\.txt", sjis);
+    // Valid UTF-8 (U+00C1), whose last byte and the backslash are one character
+    // in that locale.
+    const result = issue("docs/\\303\\201\\\\.txt", sjis);
     expect(result.code).toBe(0);
     expect(result.out).toContain("backslash");
+    // Not valid UTF-8, which staging the file would not clear.
+    expect(issue("docs/\\225\\\\.txt", sjis).out).toContain("not valid UTF-8");
   });
 
   it("passes an ordinary path", () => {

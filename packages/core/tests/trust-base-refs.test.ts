@@ -14,8 +14,7 @@ import {
 /**
  * Each git-calling function in trust-base refuses a ref that starts with a
  * dash itself, rather than relying on every caller to have checked first.
- * Git reads such a value as an option: "git show -Sxyz:./x" exits 0 with no
- * output, which a caller would read as an empty file.
+ * Git reads such a value as an option, not as a revision.
  */
 
 function git(cwd: string, args: string[]): void {

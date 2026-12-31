@@ -7,8 +7,17 @@
  * already one edit away from disagreeing.
  */
 
+import { isUtf8 } from "node:buffer";
 import { execFileSync } from "node:child_process";
-import { gitSpawnEnv } from "@vaultcompass/intent-guard-core";
+import {
+  GIT_PINS,
+  TrustBaseError,
+  gitSpawnEnv,
+  refuseCommittedRepository,
+  resolveDiffBase,
+  stagedBase,
+  type ResolvedBase,
+} from "@vaultcompass/intent-guard-core";
 
 export interface ChangedPathOptions {
   projectRoot: string;
@@ -16,8 +25,8 @@ export interface ChangedPathOptions {
   paths: string[];
   /** Add the git index (--staged). */
   staged: boolean;
-  /** Add everything changed since the merge base with this ref (--base). */
-  base: string;
+  /** Add everything changed since the merge base with this base (--base). */
+  base?: string | ResolvedBase;
 }
 
 /**
@@ -26,9 +35,52 @@ export interface ChangedPathOptions {
  * tab or newline (core.quotePath=false does not stop that), so a file named
  * secrets/a"b.txt reached the budget as "secrets/a\"b.txt" and matched no glob.
  * No trimming either: a trailing space is part of the name.
+ *
+ * Read as bytes. A name that is not valid UTF-8 would be decoded with U+FFFD in
+ * place of what it holds, so several files could become one path and be counted
+ * and matched as one. Such a name is refused, not carried on.
  */
-function splitPaths(output: string): string[] {
-  return output.split("\0").filter((entry) => entry.length > 0);
+function splitPaths(output: Buffer, listing: string): string[] {
+  const paths: string[] = [];
+  for (let start = 0; start < output.length; ) {
+    const nul = output.indexOf(0, start);
+    const end = nul === -1 ? output.length : nul;
+    const name = output.subarray(start, end);
+    if (!isUtf8(name)) refuseName(escapedName(name), listing);
+    if (name.length > 0) paths.push(name.toString("utf8"));
+    start = end + 1;
+  }
+  return paths;
+}
+
+/** A name for a message, in printable ASCII only. */
+function escapedName(name: Uint8Array): string {
+  let out = "";
+  for (const byte of name) {
+    const plain = byte >= 0x20 && byte <= 0x7e && byte !== 0x5c && byte !== 0x22;
+    out += plain ? String.fromCharCode(byte) : `\\x${byte.toString(16).padStart(2, "0")}`;
+    if (out.length >= 240) return `${out}...`;
+  }
+  return out;
+}
+
+function refuseName(escaped: string, listing: string): never {
+  console.error(
+    `intent-guard: a path in ${listing} is not valid UTF-8: "${escaped}". Paths are compared as text, ` +
+      "and this one cannot be told apart from another. Rename the file to a UTF-8 name, or remove it. " +
+      "Nothing was checked.",
+  );
+  process.exit(2);
+}
+
+/** One git call whose output is read as bytes. */
+function gitBytes(projectRoot: string, args: string[]): Buffer {
+  return execFileSync("git", [...GIT_PINS, ...args], {
+    cwd: projectRoot,
+    env: gitSpawnEnv(),
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: GIT_MAX_BUFFER,
+  });
 }
 
 /**
@@ -65,11 +117,12 @@ const GIT_MAX_BUFFER = 256 * 1024 * 1024;
  * pass.
  */
 export function stagedPaths(projectRoot: string): string[] {
+  refuseCommittedRepository(projectRoot);
   // Detected explicitly, up front: outside a repository `git diff --cached`
   // does not say "not a git repository", it falls into --no-index mode and
   // complains about the flag.
   try {
-    execFileSync("git", ["rev-parse", "--git-dir"], {
+    execFileSync("git", [...GIT_PINS, "rev-parse", "--git-dir"], {
       cwd: projectRoot,
       env: gitSpawnEnv(),
       encoding: "utf8",
@@ -86,29 +139,26 @@ export function stagedPaths(projectRoot: string): string[] {
     // octal-escaped and quoted, so budget globs match the real path.
     // --no-renames lists both sides of a rename, so moving a file out of a
     // protected directory still names the protected path. See basePaths, also
-    // for --ignore-submodules=none.
-    const out = execFileSync(
-      "git",
-      [
-        "-c",
-        "core.quotePath=false",
-        "diff",
-        "--cached",
-        "--no-renames",
-        "--ignore-submodules=none",
-        "--name-only",
-        "-z",
-      ],
-      {
-        cwd: projectRoot,
-        env: gitSpawnEnv(),
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-        maxBuffer: GIT_MAX_BUFFER,
-      },
-    );
-    return splitPaths(out);
+    // for --ignore-submodules=none. The commit is named by id: git's own
+    // default is "HEAD", which before the first commit can be a tag.
+    const out = gitBytes(projectRoot, [
+      "-c",
+      "core.quotePath=false",
+      "diff",
+      "--cached",
+      "--no-renames",
+      "--ignore-submodules=none",
+      "--name-only",
+      "-z",
+      stagedBase(projectRoot),
+      "--",
+    ]);
+    return splitPaths(out, "the staged files");
   } catch (error) {
+    if (error instanceof TrustBaseError) {
+      console.error(error.message);
+      process.exit(2);
+    }
     const reason = gitFailureReason(error);
     if (/not a git repository/i.test(reason)) return [];
     console.error(`intent-guard: cannot list staged paths (--staged): ${reason}`);
@@ -141,11 +191,16 @@ function explicitPathIssue(path: string): string | null {
 }
 
 /**
- * Paths changed since the merge base of `baseRef` and HEAD.
+ * Paths changed since the merge base of `base` and HEAD, both as the commit
+ * ids the base was resolved to. A name is resolved here first, by the same
+ * rule; the CLIs pass a base they have already resolved.
  *
- * Three dots, not two: a pull request is judged on what the branch added since
- * it forked, not on the difference between two tips, so commits that landed on
- * the base after the fork must not be attributed to the branch.
+ * From the merge base, not from the base: a pull request is judged on what the
+ * branch added since it forked, not on the difference between two tips, so
+ * commits that landed on the base after the fork must not be attributed to the
+ * branch. A history with merges in both directions can have several merge
+ * bases. git's own three-dot diff picks one and says nothing of the rest, so
+ * every one is diffed here and the list is the union.
  *
  * --no-renames because rename detection reports only a rename's destination.
  * Moving a file out of a protected directory would otherwise never name the
@@ -162,21 +217,37 @@ function explicitPathIssue(path: string): string | null {
  * empty set, because an empty set makes the gate pass and this gate exists to
  * block.
  */
-export function basePaths(projectRoot: string, baseRef: string): string[] {
-  // Refused here, inside the function that calls git, so no caller can skip
-  // it. Git reads "-Sxyz...HEAD" as a pickaxe option rather than a range and
-  // lists nothing, and an empty list passes. Exit 2, could-not-run, like an
-  // unknown ref. Not --end-of-options: older gits do not all accept it.
-  if (baseRef.startsWith("-")) {
-    console.error(
-      `intent-guard: refusing base ref "${baseRef}": it starts with a dash, so git would read it as an option rather than a revision. Nothing was checked.`,
-    );
+export function basePaths(projectRoot: string, base: string | ResolvedBase): string[] {
+  let resolved: ResolvedBase;
+  try {
+    resolved = resolveDiffBase(projectRoot, base);
+  } catch (error) {
+    if (!(error instanceof TrustBaseError)) throw error;
+    console.error(error.message);
     process.exit(2);
   }
+  const cannotList = (why: string): never => {
+    console.error(
+      `intent-guard: cannot list paths changed since base ref "${resolved.name}": ${why}`,
+    );
+    process.exit(2);
+  };
+  let mergeBases: string[] = [];
   try {
-    const out = execFileSync(
-      "git",
-      [
+    mergeBases = gitBytes(projectRoot, ["merge-base", "--all", resolved.commit, resolved.head])
+      .toString("utf8")
+      .split("\n")
+      .filter((id) => id.length > 0);
+  } catch (error) {
+    // Exit 1 is git's answer for "none"; anything else is a failure.
+    if ((error as { status?: unknown }).status !== 1) cannotList(gitFailureReason(error));
+  }
+  if (mergeBases.length === 0) cannotList(`${resolved.commit} and HEAD have no merge base`);
+  const listing = `the change since "${resolved.name}"`;
+  const paths = new Set<string>();
+  try {
+    for (const mergeBase of mergeBases) {
+      const out = gitBytes(projectRoot, [
         "-c",
         "core.quotePath=false",
         "diff",
@@ -184,26 +255,18 @@ export function basePaths(projectRoot: string, baseRef: string): string[] {
         "--ignore-submodules=none",
         "--name-only",
         "-z",
-        `${baseRef}...HEAD`,
-        // Ends the revisions. Without it a file named exactly like the range
+        mergeBase,
+        resolved.head,
+        // Ends the revisions. Without it a file named exactly like one of them
         // makes git refuse with "ambiguous argument", and the run exits 2.
         "--",
-      ],
-      {
-        cwd: projectRoot,
-        env: gitSpawnEnv(),
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-        maxBuffer: GIT_MAX_BUFFER,
-      },
-    );
-    return splitPaths(out);
+      ]);
+      for (const path of splitPaths(out, listing)) paths.add(path);
+    }
   } catch (error) {
-    console.error(
-      `intent-guard: cannot list paths changed since base ref "${baseRef}": ${gitFailureReason(error)}`,
-    );
-    process.exit(2);
+    cannotList(gitFailureReason(error));
   }
+  return [...paths];
 }
 
 /**
@@ -217,6 +280,9 @@ export function collectChangedPaths(options: ChangedPathOptions): string[] {
   // `/secrets/k`. A real git path has none of these shapes, so a caller that
   // sends one is either buggy or probing, and exit 2 says which.
   for (const path of options.paths) {
+    // An argument is decoded before this code sees it, with U+FFFD for what is
+    // not UTF-8, so a name that holds one may stand for several files.
+    if (path.includes("\u{fffd}")) refuseName(escapedName(Buffer.from(path)), "--paths");
     const issue = explicitPathIssue(path);
     if (issue) {
       console.error(
@@ -228,7 +294,7 @@ export function collectChangedPaths(options: ChangedPathOptions): string[] {
 
   const collected = [...options.paths];
   if (options.staged) collected.push(...stagedPaths(options.projectRoot));
-  if (options.base) collected.push(...basePaths(options.projectRoot, options.base));
+  if (options.base !== undefined) collected.push(...basePaths(options.projectRoot, options.base));
 
   const seen = new Set<string>();
   const unique: string[] = [];

@@ -16,6 +16,7 @@ import {
   type ControlShapeChange,
   type TrustedControls,
 } from "./trust-base.js";
+import type { ResolvedBase } from "./base-ref.js";
 
 export type GateStatus = "ok" | "blocked";
 
@@ -90,9 +91,11 @@ export interface CheckGateOptions {
    * Pull-request mode. Every control input (the frozen contract, config.yaml,
    * the contracts archive) is read from this ref instead of from the tree
    * being judged. Absent means the ordinary trusted-checkout behaviour, which
-   * is byte for byte what it was before this option existed.
+   * is byte for byte what it was before this option existed. A name is
+   * resolved here; a base the caller already resolved is used as it is. An
+   * empty name is refused, not read as absent.
    */
-  trustBase?: string;
+  trustBase?: string | ResolvedBase;
   /**
    * The ref the changed paths were listed against (`check --base`), when
    * there was one. Used only to name a missing --trust-base: a run that
@@ -171,7 +174,7 @@ export function checkGate(
   // below (a ref that will not resolve, a base config the schema refuses) are
   // could-not-run, and both reach the CLI as exit 2 rather than as a verdict.
   const trusted: TrustedControls | null =
-    options.trustBase === undefined || options.trustBase === ""
+    options.trustBase === undefined
       ? null
       : loadTrustedControls(projectRoot, options.trustBase);
 
