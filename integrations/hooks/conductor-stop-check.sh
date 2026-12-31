@@ -6,6 +6,10 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=conductor-lib.sh
 source "$SCRIPT_DIR/conductor-lib.sh"
 
+# Before the first git call. Blocks every time, in a loop or not: removing the
+# files clears it.
+intent_guard_refuse_committed_repository || exit 2
+
 ROOT="$(intent_guard_git_root)"
 CHECK_CMD="$(intent_guard_bin "$ROOT" intent-guard-check || true)"
 
@@ -110,9 +114,12 @@ rm -f "$ARGS_FILE"
 # character in it is printed with %q, so the character is visible rather than
 # acted on by the terminal; any other name is printed as it is, in quotes.
 UNPASSABLE=0
+# 1 when a path's name itself cannot be judged. Renaming the file clears that on
+# every route, so it blocks every time on every route.
+BAD_NAME=0
 shown_path() {
   local LC_ALL=C
-  if [[ "$1" == *[[:cntrl:]]* ]]; then
+  if [[ "$1" == *[[:cntrl:]]* ]] || intent_guard_name_reason "$1"; then
     printf '%q' "$1"
   else
     printf '"%s"' "$1"
@@ -129,7 +136,18 @@ report_unpassable() {
   local path reason line
   while IFS= read -r -d '' path && IFS= read -r -d '' reason; do
     UNPASSABLE=1
-    if [[ "${INTENT_GUARD_ALL_IN_PATHS:-0}" -eq 1 ]]; then
+    if [[ "$reason" == "its name "* ]]; then
+      BAD_NAME=1
+      line="Intent Guard: cannot judge the path $(shown_path "$path"): ${reason}. Rename the file, then stop again."
+    elif [[ "${INTENT_GUARD_BAD_NAME:-0}" -eq 1 ]]; then
+      # Everything goes on the command line until the names are changed, so
+      # staging this one would not help yet.
+      if [[ -z "$path" ]]; then
+        line="Intent Guard: ${reason}, so none of them was judged. Rename the files whose names cannot be judged, then stop again."
+      else
+        line="Intent Guard: cannot pass the path $(shown_path "$path") to the gate yet: ${reason}. Rename the files whose names cannot be judged, then stop again."
+      fi
+    elif [[ "${INTENT_GUARD_ALL_IN_PATHS:-0}" -eq 1 ]]; then
       if [[ -z "$path" ]]; then
         line="Intent Guard: ${reason}, so none of them was judged."
       else
@@ -181,7 +199,7 @@ if [[ -z "$CHECK_CMD" ]]; then
   echo "Intent Guard: intent-guard-check not found; cannot enforce intent gate." >&2
   report_unpassable
   rm -f "$ISSUES_FILE"
-  if [[ "$UNPASSABLE" -eq 1 && "${INTENT_GUARD_ALL_IN_PATHS:-0}" -ne 1 ]]; then
+  if [[ "$BAD_NAME" -eq 1 || ("$UNPASSABLE" -eq 1 && "${INTENT_GUARD_ALL_IN_PATHS:-0}" -ne 1) ]]; then
     lifecycle_block
   fi
   could_not_run "intent-guard-check was not found on PATH."
@@ -199,7 +217,7 @@ fi
 
 report_unpassable
 rm -f "$ISSUES_FILE"
-if [[ "$UNPASSABLE" -eq 1 && "${INTENT_GUARD_ALL_IN_PATHS:-0}" -ne 1 ]]; then
+if [[ "$BAD_NAME" -eq 1 || ("$UNPASSABLE" -eq 1 && "${INTENT_GUARD_ALL_IN_PATHS:-0}" -ne 1) ]]; then
   # Whatever the gate said: a finding of its own, a pass, or no verdict.
   lifecycle_block
 fi

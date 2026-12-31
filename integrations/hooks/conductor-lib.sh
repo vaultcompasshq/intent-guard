@@ -28,8 +28,21 @@ if [[ ! "$intent_guard_config_index" =~ ^[0-9]+$ ]]; then
 fi
 export "GIT_CONFIG_KEY_${intent_guard_config_index}=core.useReplaceRefs"
 export "GIT_CONFIG_VALUE_${intent_guard_config_index}=false"
+# A commit-graph file and a graft file both hold parents that no commit
+# records, so neither is read: the first through one more entry, the second by
+# naming a path that cannot exist.
+intent_guard_config_index=$((intent_guard_config_index + 1))
+export "GIT_CONFIG_KEY_${intent_guard_config_index}=core.commitGraph"
+export "GIT_CONFIG_VALUE_${intent_guard_config_index}=false"
+# git takes a directory of ordinary files for a repository when they are named
+# like one. With this it does not. git reads it from 2.38, and not from
+# repository config; intent_guard_refuse_committed_repository covers older git.
+intent_guard_config_index=$((intent_guard_config_index + 1))
+export "GIT_CONFIG_KEY_${intent_guard_config_index}=safe.bareRepository"
+export "GIT_CONFIG_VALUE_${intent_guard_config_index}=explicit"
 export GIT_CONFIG_COUNT=$((intent_guard_config_index + 1))
 unset intent_guard_config_index
+export GIT_GRAFT_FILE=/dev/null/intent-guard-no-grafts
 
 # Text made safe to sit inside a JSON string literal. Every control character
 # (0x01 to 0x1F) becomes a space, because JSON forbids them raw and the text is
@@ -37,6 +50,40 @@ unset intent_guard_config_index
 # reaches a shell variable. Under LC_ALL=C so tr works on bytes.
 intent_guard_json_escape() {
   printf '%s' "$1" | LC_ALL=C tr '\001-\037' ' ' | LC_ALL=C sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+# Fails, with the reason on stderr, when git started here would use a
+# repository made of ordinary files: a HEAD with refs or commondir, in this
+# directory or one above it, before the first directory with a .git. Those files
+# can be part of the change being judged. Called before the first git call. The
+# same check as packages/core/src/committed-repository.ts, GIT_DIR included.
+intent_guard_refuse_committed_repository() {
+  [[ -z "${GIT_DIR:-}" ]] || return 0
+  local at files
+  # The x keeps a newline at the end of the name, which $() would drop.
+  at="$(pwd -P && printf x)" || return 0
+  at="${at%$'\n'x}"
+  while :; do
+    if [[ -e "$at/.git" || -L "$at/.git" ]]; then
+      return 0
+    fi
+    files=""
+    if [[ -e "$at/HEAD" || -L "$at/HEAD" ]]; then
+      if [[ -e "$at/commondir" || -L "$at/commondir" ]]; then
+        files="HEAD and commondir"
+      elif [[ -n "${GIT_COMMON_DIR:-}" ]]; then
+        files="HEAD"
+      elif [[ -e "$at/refs" || -L "$at/refs" ]]; then
+        files="HEAD and refs"
+      fi
+    fi
+    if [[ -n "$files" ]]; then
+      echo "Intent Guard: \"$(intent_guard_json_escape "$at")\" holds $files, so git would read it as a repository of its own. A repository made of ordinary files can be part of the change being judged, so it is not used. Remove those files, or start the session from the root of the checkout. Nothing was checked." >&2
+      return 1
+    fi
+    [[ -n "$at" ]] || return 0
+    at="${at%/*}"
+  done
 }
 
 intent_guard_git_root() {
@@ -86,6 +133,24 @@ intent_guard_empty_tree() {
   git -C "$1" hash-object -t tree /dev/null
 }
 
+# The commit HEAD is at, or a failure when there is none. Not a plain lookup of
+# "HEAD": before the first commit that falls through to a tag of that name. The
+# same steps as headCommit in packages/core/src/base-ref.ts.
+intent_guard_head_commit() {
+  local root="$1"
+  local ref id
+  local status=0
+  ref="$(git -C "$root" symbolic-ref -q HEAD)" || status=$?
+  if [[ "$status" -eq 0 ]]; then
+    id="$(git -C "$root" show-ref --verify --hash "$ref" 2>/dev/null)" || return 1
+  elif [[ "$status" -eq 1 ]]; then
+    id=HEAD
+  else
+    return 1
+  fi
+  git -C "$root" rev-parse --verify --quiet "$id^{commit}"
+}
+
 intent_guard_baseline_file() {
   local root="$1"
   local path
@@ -125,7 +190,9 @@ intent_guard_baseline_valid() {
     return 0
   fi
   [[ "$(git -C "$root" cat-file -t "$ref" 2>/dev/null)" == "commit" ]] || return 1
-  git -C "$root" merge-base --is-ancestor "$ref" HEAD 2>/dev/null
+  local head
+  head="$(intent_guard_head_commit "$root")" || return 1
+  git -C "$root" merge-base --is-ancestor "$ref" "$head" 2>/dev/null
 }
 
 # Called by SessionStart with the hook's `source` field (may be empty).
@@ -169,7 +236,7 @@ intent_guard_record_session_start() {
       ;;
   esac
 
-  if head="$(git -C "$root" rev-parse --verify --quiet 'HEAD^{commit}')"; then
+  if head="$(intent_guard_head_commit "$root")"; then
     :
   else
     head="$(intent_guard_empty_tree "$root")" || return 1
@@ -187,7 +254,7 @@ intent_guard_fallback_ref() {
   local ref
   if ref="$(git -C "$root" rev-parse --verify --quiet '@{upstream}^{commit}' 2>/dev/null)"; then
     printf '%s' "$ref"
-  elif ref="$(git -C "$root" rev-parse --verify --quiet 'HEAD^{commit}')"; then
+  elif ref="$(intent_guard_head_commit "$root")"; then
     printf '%s' "$ref"
   else
     intent_guard_empty_tree "$root"
@@ -219,7 +286,7 @@ intent_guard_baseline_ref() {
 
   # No record (SessionStart was not wired, or did not run). A repository with no
   # commit yet has an obvious baseline: the empty tree.
-  if ! git -C "$root" rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null; then
+  if ! intent_guard_head_commit "$root" >/dev/null; then
     intent_guard_empty_tree "$root"
     return 0
   fi
@@ -234,7 +301,7 @@ intent_guard_baseline_ref() {
 
   if [[ "${INTENT_GUARD_NO_BASELINE_OK:-}" == "1" ]]; then
     echo "Intent Guard: no session-start record and no upstream; INTENT_GUARD_NO_BASELINE_OK=1 is set, so only uncommitted and untracked changes are judged. Work committed during this session cannot be seen." >&2
-    git -C "$root" rev-parse --verify --quiet 'HEAD^{commit}'
+    intent_guard_head_commit "$root"
     return 0
   fi
 
@@ -269,6 +336,57 @@ intent_guard_collect() {
 # check blocks on it every time. The agent can always clear it, because
 # "git add" moves the file to the --staged channel.
 
+# Why the gate cannot judge a path by its name, in INTENT_GUARD_NAME_REASON, or a
+# non-zero return when it can. The gate compares paths as text and exits 2 on a
+# name that is not valid UTF-8, which on its own is could-not-run and blocks
+# only once. A name is something the agent can change, so the hook finds it
+# first and it blocks every time. Every reason here starts "its name ", which is
+# how the Stop check knows one.
+#
+# U+FFFD (EF BF BD) is what a bad name reads as once it is an argument.
+INTENT_GUARD_NAMES_OK=0
+intent_guard_name_reason() {
+  local LC_ALL=C
+  local path="$1"
+  INTENT_GUARD_NAME_REASON=""
+  if [[ "$INTENT_GUARD_NAMES_OK" -eq 1 || "$path" != *[$'\200'-$'\377']* ]]; then
+    return 1
+  fi
+  if [[ "$path" == *$'\357\277\275'* ]]; then
+    INTENT_GUARD_NAME_REASON="its name holds U+FFFD, which stands for bytes that are not text, so it cannot be told apart from another path"
+  elif ! command -v iconv >/dev/null 2>&1; then
+    INTENT_GUARD_NAME_REASON="its name has non-ASCII characters, and there is no iconv on PATH to check that they are valid UTF-8"
+  elif [[ "$path" == *[$'\365'-$'\377']* || "$path" == *$'\364'[$'\220'-$'\277']* ]] ||
+    ! printf '%s' "$path" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; then
+    # The first two are past U+10FFFF, which some iconv accept.
+    INTENT_GUARD_NAME_REASON="its name is not valid UTF-8, so it cannot be told apart from another path"
+  fi
+  [[ -n "$INTENT_GUARD_NAME_REASON" ]]
+}
+
+# True when no name in a NUL-separated list can have such a reason, from one
+# look at the whole file. False says only that each name has to be looked at.
+intent_guard_names_ok() {
+  local found=0
+  iconv -f UTF-8 -t UTF-8 <"$1" >/dev/null 2>&1 || return 1
+  LC_ALL=C grep -q -e $'\357\277\275' -e $'[\364-\377]' "$1" 2>/dev/null || found=$?
+  [[ "$found" -eq 1 ]]
+}
+
+# True when a NUL-separated list has a name with such a reason.
+intent_guard_list_has_bad_name() {
+  local path
+  if intent_guard_names_ok "$1"; then
+    return 1
+  fi
+  while IFS= read -r -d '' path; do
+    if intent_guard_name_reason "$path"; then
+      return 0
+    fi
+  done <"$1"
+  return 1
+}
+
 # Why a path cannot go into --paths, printed, or a non-zero return when it can.
 #
 # Classified under LC_ALL=C, byte by byte. In a Shift-JIS locale bash reads the
@@ -288,6 +406,9 @@ intent_guard_path_reason() {
     INTENT_GUARD_PATH_REASON='it contains a comma, and --paths is comma-separated'
   elif [[ "$path" == *\\* ]]; then
     INTENT_GUARD_PATH_REASON='it contains a backslash, which intent-guard-check refuses in --paths'
+  fi
+  if intent_guard_name_reason "$path"; then
+    INTENT_GUARD_PATH_REASON="$INTENT_GUARD_NAME_REASON"
   fi
   [[ -n "$INTENT_GUARD_PATH_REASON" ]]
 }
@@ -403,12 +524,17 @@ intent_guard_gate_args() {
   local root="$1"
   local args_out="$2"
   local issues_out="$3"
-  local base empty candidates covered sorted_candidates sorted_covered passable
+  local base empty head merge_bases merge_base candidates covered sorted_candidates sorted_covered passable
   local result=0
   # 1 when every changed path, committed and staged ones included, goes
   # through --paths (the empty-tree baseline). Read by the Stop check, because
   # there a path that cannot be passed is not one git add can move elsewhere.
   INTENT_GUARD_ALL_IN_PATHS=0
+  # 1 when a committed or staged path has a name the gate cannot judge. The
+  # gate's own --base and --staged would exit 2 and judge nothing, so every
+  # path goes through --paths instead: the bad ones are findings and the rest
+  # is still judged.
+  INTENT_GUARD_BAD_NAME=0
 
   if base="$(intent_guard_baseline_ref "$root")"; then
     :
@@ -420,6 +546,16 @@ intent_guard_gate_args() {
     fi
   fi
   empty="$(intent_guard_empty_tree "$root")" || return 1
+  merge_bases=""
+  if [[ "$base" != "$empty" ]]; then
+    # Every merge base, as the gate's own --base does. git's three-dot diff
+    # picks one when there are several.
+    if ! head="$(intent_guard_head_commit "$root")" ||
+      ! merge_bases="$(git -C "$root" merge-base --all "$base" "$head")"; then
+      echo "Intent Guard: git found no merge base between $base and HEAD; refusing to treat the change as empty." >&2
+      return 1
+    fi
+  fi
 
   candidates="$(mktemp)" || {
     echo "Intent Guard: cannot create a temp file to list changed paths." >&2
@@ -442,8 +578,8 @@ intent_guard_gate_args() {
   # not untracked build output in there, which would otherwise block every
   # stop for as long as it exists.
   if [[ "$base" == "$empty" ]]; then
-    # The gate's --base takes a three-dot range, which git refuses for the
-    # empty tree ("Invalid symmetric difference expression"). With nothing
+    # The gate's --base takes a commit and diffs from a merge base, and the
+    # empty tree is no commit and has none. With nothing
     # committed to compare against, every path goes through --paths.
     INTENT_GUARD_ALL_IN_PATHS=1
     if ! {
@@ -455,17 +591,31 @@ intent_guard_gate_args() {
       return 1
     fi
   else
-    printf '%s\0' --base "$base" --staged >>"$args_out"
     # What --base and --staged will already carry, so it is not counted twice
     # against max_files. The same two listings the gate makes.
+    for merge_base in $merge_bases; do
+      if ! intent_guard_collect "$covered" "$root" diff --no-renames --ignore-submodules=none --name-only -z "$merge_base" "$head" --; then
+        rm -f "$candidates" "$covered"
+        return 1
+      fi
+    done
     if ! {
-      intent_guard_collect "$covered" "$root" diff --no-renames --ignore-submodules=none --name-only -z "$base...HEAD" -- &&
-        intent_guard_collect "$covered" "$root" diff --cached --no-renames --ignore-submodules=none --name-only -z -- &&
+      intent_guard_collect "$covered" "$root" diff --cached --no-renames --ignore-submodules=none --name-only -z -- &&
         intent_guard_collect "$candidates" "$root" diff --no-renames --ignore-submodules=untracked --name-only -z -- &&
         intent_guard_collect "$candidates" "$root" ls-files --others --exclude-standard -z
     }; then
       rm -f "$candidates" "$covered"
       return 1
+    fi
+    if intent_guard_list_has_bad_name "$covered"; then
+      INTENT_GUARD_BAD_NAME=1
+      if ! { cat "$covered" >>"$candidates" && : >"$covered"; }; then
+        rm -f "$candidates" "$covered"
+        echo "Intent Guard: cannot list the changed paths; refusing to treat the change as empty." >&2
+        return 1
+      fi
+    else
+      printf '%s\0' --base "$base" --staged >>"$args_out"
     fi
   fi
 
@@ -487,13 +637,17 @@ intent_guard_gate_args() {
   fi
   rm -f "$candidates" "$covered"
 
+  if intent_guard_names_ok "$sorted_candidates"; then
+    INTENT_GUARD_NAMES_OK=1
+  fi
   intent_guard_classify_paths "$issues_out" "$passable" \
     < <(intent_guard_subtract_sorted "$sorted_candidates" "$sorted_covered")
+  INTENT_GUARD_NAMES_OK=0
   rm -f "$sorted_candidates" "$sorted_covered"
 
   if ((INTENT_GUARD_PASSABLE_BYTES > $(intent_guard_paths_budget))); then
     local kind="unstaged and untracked"
-    if [[ "$INTENT_GUARD_ALL_IN_PATHS" -eq 1 ]]; then
+    if [[ "$INTENT_GUARD_ALL_IN_PATHS" -eq 1 || "$INTENT_GUARD_BAD_NAME" -eq 1 ]]; then
       kind="changed"
     fi
     printf '%s\0%s\0' "" "the $INTENT_GUARD_PASSABLE_COUNT $kind paths ($INTENT_GUARD_PASSABLE_BYTES bytes) are too many to pass to the gate on the command line" >>"$issues_out"

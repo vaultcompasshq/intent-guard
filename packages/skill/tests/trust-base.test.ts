@@ -1359,11 +1359,9 @@ describe("intent-guard check --trust-base with --no-require-frozen", { timeout: 
 
 /**
  * A path in the tree that is spelled like "REF:./PATH" must not change what a
- * trusted read returns. Git reads "git show main:./x" as either a revision or
- * a file name, and when a file of that exact name exists it refuses with
- * "ambiguous argument". Every revision-taking git call here therefore ends
- * its revisions with "--", and a control file that ls-tree lists but that
- * cannot be read is could-not-run, never empty text.
+ * trusted read returns. Control files are therefore read by the object id
+ * ls-tree gives, never by a REF:PATH spelling, and a control file that ls-tree
+ * lists but that cannot be read is could-not-run, never empty text.
  */
 describe("a file named like a revision does not change a trusted read", { timeout: 60_000 }, () => {
   it("reads the base config, not the defaults, when the head adds a file named after it", async () => {

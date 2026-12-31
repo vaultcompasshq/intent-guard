@@ -67,7 +67,7 @@ const VALUE_FLAGS = new Set([
 function parseArgs(argv: string[]) {
   let contractPath = "";
   let projectRoot = ".";
-  let trustBase = "";
+  let trustBase: string | undefined;
   const paths: string[] = [];
   const signals: string[] = [];
   let userMessage = "";
@@ -83,7 +83,8 @@ function parseArgs(argv: string[]) {
       projectRoot = argv[++i];
     } else if (arg === "--trust-base") {
       const next = argv[i + 1];
-      if (!next || next.startsWith("--")) {
+      // An empty value is a name, and the resolver refuses it with exit 2.
+      if (next === undefined || next.startsWith("--")) {
         console.error(USAGE);
         process.exit(1);
       }
@@ -141,15 +142,17 @@ if (!args.contractPath) {
   process.exit(1);
 }
 
+// The base first, before anything else is read. The thresholds, and only the thresholds, move to the base ref. The contract
+// was named by the caller, so it is already outside the file set a pull
+// request could quietly swap.
+const trusted =
+  args.trustBase === undefined
+    ? null
+    : loadTrustedControls(args.projectRoot, args.trustBase);
+
 const raw = parse(readFileSync(args.contractPath, "utf8"));
 const contract = assertValidIntentContract(raw);
 
-// The thresholds, and only the thresholds, move to the base ref. The contract
-// was named by the caller, so it is already outside the file set a pull
-// request could quietly swap.
-const trusted = args.trustBase
-  ? loadTrustedControls(args.projectRoot, args.trustBase)
-  : null;
 const config = trusted === null ? loadConfig(args.projectRoot) : trusted.config;
 if (trusted !== null && trusted.configChanged) {
   // stderr, because stdout is JSON that intent-guard drift --ci parses.

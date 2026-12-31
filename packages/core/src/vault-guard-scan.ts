@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { refuseCommittedRepository } from "./committed-repository.js";
 
 export interface VaultGuardScanSummary {
   available: boolean;
@@ -97,6 +98,8 @@ export function scanVaultGuardStaged(projectRoot: string): VaultGuardScanSummary
     };
   }
 
+  // vault-guard lists the staged files with git, from the same directory.
+  refuseCommittedRepository(projectRoot);
   const result = spawnSync("vault-guard", ["scan", "--staged", "--format", "json"], {
     cwd: projectRoot,
     encoding: "utf8",

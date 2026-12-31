@@ -21,6 +21,11 @@ inputs:
       `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`, and the default is
       the version this action shipped with.
 
+      A value below `1.14.0` is refused on every event. 1.14.0 is the first
+      gate with the checks this action relies on, and an older one chosen here
+      would run without them. On a pull request the bar is higher: the value
+      may not be below the gate this action tag ships.
+
       Nothing else is accepted, and the three families refused are refused for
       different reasons. A dist-tag such as `latest` means the program judging a
       pull request is whichever one the registry served that morning rather than
@@ -38,7 +43,7 @@ inputs:
       narrowest one that names a release. Run a candidate through the CLI
       directly.
     required: false
-    default: 1.13.1
+    default: 1.14.0
   project:
     description: |
       Path to the Intent Guard project root, relative to the workspace root.
@@ -48,6 +53,13 @@ inputs:
       `+` plus a separate length guard, never `{1,256}`: BSD regex sets
       RE_DUP_MAX to 255, so `{1,256}` fails to compile on macOS and rejects
       every path including `.`.)
+
+      With a trust base (every pull_request run), a project directory reached
+      through a symlink in the checkout, or one that is a submodule, is
+      refused. The checkout itself may be below the workspace root
+      (`actions/checkout` with a `path`), also beside another checkout: on a
+      pull request, the repository the project is in has to contain the pull
+      request's head commit.
 
       Passed to intent-guard as an ABSOLUTE path, built from GITHUB_WORKSPACE,
       because the step that runs the gate runs from the runner temp rather than
@@ -59,8 +71,14 @@ inputs:
       Git ref the changed paths are measured against. intent-guard judges the
       paths changed since the merge base with this ref.
 
+      Give a full ref name (`refs/remotes/origin/main`) or a full commit id. A
+      bare tag name, a shortened commit id and a short name that matches more
+      than one ref are refused, exit 2.
+
       Left at the default, this is decided by the event: on a `pull_request`
-      event the action passes `origin/$GITHUB_BASE_REF`. On any other event
+      event the action passes a full commit id: the commit GitHub merged the
+      pull request onto when that merge is checked out (the default),
+      otherwise the base commit the event names. On any other event
       there is nothing to decide it, so `base` or `paths` has to be set and the
       action refuses the run otherwise. That refusal is deliberate: the gate
       PASSES on an empty path set (there is nothing to judge), so a push run
@@ -91,9 +109,12 @@ inputs:
       head-side change to any of them is reported as a proposal and ignored.
 
       Left at the default, this is decided by the event: on a `pull_request`
-      event the action passes `origin/$GITHUB_BASE_REF`, and on any other event
-      it passes nothing and behaviour is unchanged. Set it to a ref to point
-      pull-request mode at a different base.
+      event the action passes the same commit as for `base`. When the
+      contract, `config.yaml` or the contracts archive on the base branch has
+      changed since that commit, the run is exit 2 until the pull request is
+      updated from the base branch. On any other event it passes nothing. Set it to a
+      full ref name or a full commit id to point pull-request mode at a
+      different base; the names refused for `base` are refused here too.
 
       There is deliberately NO value that turns pull-request mode off, and
       `off` is refused with an error rather than ignored, in any capitalisation.
@@ -211,8 +232,9 @@ runs:
           exit 1
         fi
 
-        # A FLOOR ON ONE EVENT ONLY: on a pull request, `version` may not name
-        # a gate OLDER than the one this action tag ships with.
+        # A RULE ON ONE EVENT ONLY: on a pull request, `version` may not name
+        # a gate OLDER than the one this action tag ships with. (The floor
+        # that holds on every event is a second constant, further down.)
         #
         # THE HOLE. On a same-repo `pull_request` event GitHub runs the
         # workflow file from the HEAD, so the `version:` input is written by
@@ -223,8 +245,8 @@ runs:
         # below that tag were refused by it only by coincidence -- nothing
         # before this block made that a rule.
         #
-        # The day a 1.14.0 gate ships with new checks, a pull request could pin
-        # back to 1.13.1, which is well-formed and today's default, and be
+        # The day a 1.15.0 gate ships with new checks, a pull request could pin
+        # back to 1.14.0, which is well-formed and today's default, and be
         # judged by the older rule set it chose for itself.
         #
         # This is the same class of hole as `trust-base: off`, refused by name
@@ -243,7 +265,7 @@ runs:
         #
         # COMPARED AGAINST A HARDCODED CONSTANT, never against anything
         # derived from an input. `inputs.version` looks identical whether the
-        # consumer wrote 1.13.1 or the default supplied it, so the step cannot
+        # consumer wrote 1.14.0 or the default supplied it, so the step cannot
         # tell a pin from a default and the constant is the only source of
         # truth. It is safe to trust because action.yml comes from the ref the
         # consumer's workflow names, not from the pull request's tree.
@@ -255,9 +277,44 @@ runs:
         # protects nothing there. Self-testing workflows inside this
         # repository are the usual reason to reference it that way.
         IG_TAG_SCANNER_MAJOR=1
-        IG_TAG_SCANNER_MINOR=13
-        IG_TAG_SCANNER_PATCH=1
+        IG_TAG_SCANNER_MINOR=14
+        IG_TAG_SCANNER_PATCH=0
         IG_TAG_SCANNER="${IG_TAG_SCANNER_MAJOR}.${IG_TAG_SCANNER_MINOR}.${IG_TAG_SCANNER_PATCH}"
+
+        # A SECOND CONSTANT, WHICH DOES NOT MOVE WITH EACH RELEASE: the oldest
+        # gate this action runs at all, on EVERY event. It is the first
+        # release that carries the checks the action relies on (1.14.0: the
+        # closed list of names a base may be given, each resolved once to a
+        # commit id, and the check that the project directory is the one that
+        # was named). An older gate chosen through the `version` input would
+        # run without them, on a push as much as on a pull request, so it is
+        # refused further down and not run.
+        #
+        # It is raised only when a release adds a check an older gate must
+        # not be allowed to skip, and it may never pass IG_TAG_SCANNER: the
+        # default has to clear it. A test holds that. A patch release moves
+        # the tag scanner and leaves this where it is, so a push run may still
+        # pin anything from here up to the tag scanner; a pull request may
+        # not, which is the rule above.
+        IG_SCANNER_FLOOR_MAJOR=1
+        IG_SCANNER_FLOOR_MINOR=14
+        IG_SCANNER_FLOOR_PATCH=0
+        IG_SCANNER_FLOOR="${IG_SCANNER_FLOOR_MAJOR}.${IG_SCANNER_FLOOR_MINOR}.${IG_SCANNER_FLOOR_PATCH}"
+
+        # Matched again rather than read out of `BASH_REMATCH` from the shape
+        # check above. That array does survive the `!` there, but a reader
+        # repairing the shape check has no way to know the two comparisons
+        # below are downstream of it, and a silently emptied capture would
+        # compare against zeroes. The pattern is the same one deliberately, so
+        # the two cannot drift into disagreeing about what a version is. It
+        # sits outside the pull-request gate because both comparisons read it.
+        if [[ ! "${IG_VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+          printf '::error::intent-guard: internal: %q passed the version shape check and then did not parse. Refusing rather than guessing.\n' "${IG_VERSION}"
+          exit 1
+        fi
+        IG_MAJOR="${BASH_REMATCH[1]}"
+        IG_MINOR="${BASH_REMATCH[2]}"
+        IG_PATCH="${BASH_REMATCH[3]}"
 
         # GITHUB_BASE_REF being non-empty IS the pull-request test, and it is
         # the same one the run step uses to decide the --base and --trust-base
@@ -268,21 +325,6 @@ runs:
         # contract names, not one it happens to inherit from whatever context
         # the job runs in.
         if [[ -n "${GITHUB_BASE_REF:-}" ]]; then
-          # Matched again rather than read out of `BASH_REMATCH` from the
-          # shape check above. That array does survive the `!` there, but a
-          # reader repairing the shape check has no way to know this block is
-          # downstream of it, and a silently emptied capture would compare
-          # against zeroes and let everything through. The pattern is the
-          # same one deliberately, so the two cannot drift into disagreeing
-          # about what a version is.
-          if [[ ! "${IG_VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            printf '::error::intent-guard: internal: %q passed the version shape check and then did not parse. Refusing rather than guessing.\n' "${IG_VERSION}"
-            exit 1
-          fi
-          IG_MAJOR="${BASH_REMATCH[1]}"
-          IG_MINOR="${BASH_REMATCH[2]}"
-          IG_PATCH="${BASH_REMATCH[3]}"
-
           # WRITTEN AS "ACCEPT ONLY IF PROVABLY NEW ENOUGH", NOT "REFUSE IF
           # OLD". `[` returns 2 on a malformed comparison, and an `if` reads 2
           # as false, so a refuse-if shape turns an arithmetic error into
@@ -313,6 +355,30 @@ runs:
             printf '::error::REMOVE the `version` input and this cannot happen: the default is the gate this action tag ships. Pinning FORWARD is still accepted on a pull request: this rule assumes a newer gate is at least as strict, and it does not bound how far forward you pin.\n'
             exit 1
           fi
+        fi
+
+        # THE FLOOR, ON EVERY EVENT. It comes after the pull-request rule so a
+        # pull request below the tag scanner is told about pull requests, which
+        # is the sharper answer there; the tag scanner is never below the
+        # floor, so nothing the rule above accepts is below it either way.
+        # Written accept-only-if for the reason given above: a comparison that
+        # errors leaves the flag at 0 and the step refuses.
+        IG_FLOOR_OK=0
+        if [ "${IG_MAJOR}" -gt "${IG_SCANNER_FLOOR_MAJOR}" ] 2>/dev/null; then
+          IG_FLOOR_OK=1
+        elif [ "${IG_MAJOR}" -eq "${IG_SCANNER_FLOOR_MAJOR}" ] 2>/dev/null; then
+          if [ "${IG_MINOR}" -gt "${IG_SCANNER_FLOOR_MINOR}" ] 2>/dev/null; then
+            IG_FLOOR_OK=1
+          elif [ "${IG_MINOR}" -eq "${IG_SCANNER_FLOOR_MINOR}" ] 2>/dev/null && [ "${IG_PATCH}" -ge "${IG_SCANNER_FLOOR_PATCH}" ] 2>/dev/null; then
+            IG_FLOOR_OK=1
+          fi
+        fi
+
+        if [ "${IG_FLOOR_OK}" -ne 1 ]; then
+          printf '::error::intent-guard: the `version` input asks for gate %s, and this action runs no gate older than %s, on any event.\n' "${IG_VERSION}" "${IG_SCANNER_FLOOR}"
+          printf '::error::%s is the first gate with the checks this action relies on, among them the closed list of names a base may be given. An older gate chosen through the `version` input would run without them, so it is refused and not run.\n' "${IG_SCANNER_FLOOR}"
+          printf '::error::REMOVE the `version` input, since the default is the gate this action tag ships, or raise it to %s or newer.\n' "${IG_SCANNER_FLOOR}"
+          exit 1
         fi
 
         case "${IG_REQUIRE_FROZEN}" in
@@ -651,6 +717,10 @@ runs:
         # spelling as the validate step above, which reads the same value for
         # the same event.
         GITHUB_BASE_REF: ${{ github.base_ref }}
+        IG_EVENT_NAME: ${{ github.event_name }}
+        IG_EVENT_SHA: ${{ github.sha }}
+        IG_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        IG_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
         # NOT `set -euo pipefail`. GitHub invokes a composite bash step as
         # `bash --noprofile --norc -eo pipefail {0}`, so errexit is ALREADY ON
@@ -674,34 +744,193 @@ runs:
         # relative one did.
         ARGS=(check --project "${ROOT}/${IG_PROJECT}")
 
-        # --base decides which paths are judged. GITHUB_BASE_REF is set by
-        # GitHub on, and only on, a pull_request event, which is exactly the
-        # run where the tree being judged was written by someone who is not
-        # yet trusted, so the event decides the default and no workflow has to
-        # remember to.
-        #
-        # origin/ prefixed, not bare: GITHUB_BASE_REF is a branch NAME
-        # ("main"), and after actions/checkout only the remote-tracking ref
-        # exists locally. A bare "main" would resolve to nothing on a
-        # detached-HEAD checkout and intent-guard would exit 2, which is safe
-        # but for the wrong reason.
+        # The same walk json-output gets below, for the project: with a trust
+        # base, a link the pull request committed would pick whose contract is
+        # read. The CLI refuses it too; this holds for every `version`.
+        if [[ -n "${IG_TRUST_BASE}" || -n "${GITHUB_BASE_REF:-}" ]]; then
+          project_prefix="${ROOT}"
+          # 1 once a directory walked so far is the top of a repository. The
+          # first one is the checkout: the workspace root, or below it when
+          # actions/checkout was given a `path`. One inside that is a submodule
+          # or a clone, and which repository it is can be the author's choice.
+          # Refused only when the event has no pull request head: with one, the
+          # check below that the project's repository contains it decides, so a
+          # second checkout holding the pull request can be the project.
+          in_repository=0
+          if [[ -e "${ROOT}/.git" || -L "${ROOT}/.git" ]]; then in_repository=1; fi
+          IFS='/' read -r -a project_segments <<< "${IG_PROJECT}"
+          for segment in "${project_segments[@]}"; do
+            if [[ -z "${segment}" || "${segment}" == "." ]]; then
+              continue
+            fi
+            project_prefix="${project_prefix}/${segment}"
+            if [[ -L "${project_prefix}" ]]; then
+              printf '::error::intent-guard: `project` passes through a symlink in the checkout: %q\n' "${IG_PROJECT}"
+              printf '::error::A link the pull request carries could point the gate at another project. Name the directory itself.\n'
+              exit 1
+            fi
+            if [[ ! -e "${project_prefix}/.git" && ! -L "${project_prefix}/.git" ]]; then
+              continue
+            fi
+            if (( in_repository == 1 )) && [[ -z "${IG_PR_HEAD_SHA}" ]]; then
+              printf '::error::intent-guard: `project` is inside a submodule or another repository in the checkout: %q\n' "${IG_PROJECT}"
+              printf '::error::The change being judged can choose which repository that is. Run intent-guard in that repository itself.\n'
+              exit 1
+            fi
+            in_repository=1
+          done
+        fi
+
+        # What the event says about the pull request has to be in the checkout
+        # before anything is looked up in it.
+        BASE_COMMIT=""
+        if [[ -n "${GITHUB_BASE_REF:-}" || -n "${IG_PR_HEAD_SHA}" ]]; then
+          could_not_run() {
+            printf '::error::intent-guard could not run (exit 2): %s Nothing was checked.\n' "$1"
+            echo "exit_code=2" >> "${GITHUB_OUTPUT}"
+            echo "result_file=" >> "${GITHUB_OUTPUT}"
+            echo "skip_reason=" >> "${GITHUB_OUTPUT}"
+            exit 2
+          }
+          if ! PROJECT_DIR="$(cd "${ROOT}/${IG_PROJECT}" && pwd -P)"; then
+            could_not_run 'the `project` input does not name a directory in the checkout.'
+          fi
+          base_git() {
+            GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/intent-guard-no-grafts \
+              git -C "${PROJECT_DIR}" -c safe.bareRepository=explicit -c core.useReplaceRefs=false -c core.commitGraph=false -c diff.relative=false "$@"
+          }
+          # Git takes a directory holding HEAD, objects and refs, or HEAD and a
+          # commondir file, for a repository, and a pull request can commit
+          # those. The setting above stops that from git 2.38; this does on any
+          # version. The same rule as refuseCommittedRepository in the CLI.
+          LOOK="${PROJECT_DIR}"
+          while [[ ! -e "${LOOK}/.git" ]]; do
+            if [[ -e "${LOOK}/HEAD" || -L "${LOOK}/HEAD" ]] &&
+              [[ -e "${LOOK}/refs" || -L "${LOOK}/refs" || -e "${LOOK}/commondir" || -L "${LOOK}/commondir" || -n "${GIT_COMMON_DIR:-}" ]]; then
+              could_not_run 'a directory on the project path holds HEAD and refs (or commondir), so git can read it as a repository of its own. Remove those files.'
+            fi
+            if [[ "${LOOK}" == "/" ]]; then break; fi
+            LOOK="$(dirname "${LOOK}")"
+          done
+          if [[ ! "${IG_PR_HEAD_SHA}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+            could_not_run 'the event names a pull request and no head commit.'
+          fi
+
+          # A checkout of the base branch, the default on pull_request_target,
+          # holds no change to judge, so a pass there would say nothing. The
+          # parents are read from the commit itself: in a shallow checkout
+          # git's own walk stops before them. Each is a line of its own before
+          # the first empty line; what follows that is the message.
+          if ! HEAD_ID="$(base_git rev-parse --verify --quiet 'HEAD^{commit}')"; then
+            could_not_run 'git could not read the checked-out commit.'
+          fi
+          if ! HEAD_TEXT="$(base_git cat-file commit "${HEAD_ID}")"; then
+            could_not_run 'git could not read the checked-out commit.'
+          fi
+          PARENTS=()
+          PULL_SEEN=0
+          if [[ "${HEAD_ID}" == "${IG_PR_HEAD_SHA}" ]]; then PULL_SEEN=1; fi
+          while IFS= read -r HEAD_TEXT_LINE; do
+            if [[ -z "${HEAD_TEXT_LINE}" ]]; then break; fi
+            if [[ "${HEAD_TEXT_LINE}" != "parent "* ]]; then continue; fi
+            PARENTS+=("${HEAD_TEXT_LINE#parent }")
+            if [[ "${HEAD_TEXT_LINE}" == "parent ${IG_PR_HEAD_SHA}" ]]; then PULL_SEEN=1; fi
+          done <<< "${HEAD_TEXT}"
+          if (( PULL_SEEN == 0 )) && base_git cat-file -e "${IG_PR_HEAD_SHA}^{commit}" 2>/dev/null; then
+            ANCESTOR=0
+            base_git merge-base --is-ancestor "${IG_PR_HEAD_SHA}" "${HEAD_ID}" || ANCESTOR=$?
+            if (( ANCESTOR == 0 )); then
+              PULL_SEEN=1
+            elif (( ANCESTOR != 1 )); then
+              could_not_run 'git could not compare the checked-out commit with the pull request.'
+            fi
+          fi
+          if (( PULL_SEEN == 0 )); then
+            could_not_run "the checkout does not contain this pull request: its head commit ${IG_PR_HEAD_SHA} is not the commit checked out in the \`project\` directory (${HEAD_ID}) and not in its history. Run on the pull_request event with the default ref of actions/checkout and fetch-depth: 0, and point \`project\` at that checkout. A submodule is not the pull request."
+          fi
+        fi
+
+        # On a pull request both flags default to the base commit, by id and
+        # never by name: a name is looked up in the checkout, and an id is the
+        # same commit wherever it is read. GITHUB_BASE_REF is set by GitHub on,
+        # and only on, a pull_request event, which is exactly the run where the
+        # tree being judged was written by someone who is not yet trusted, so
+        # the event decides the default and no workflow has to remember to.
+        if [[ -n "${GITHUB_BASE_REF:-}" ]] && [[ -z "${IG_BASE}" || -z "${IG_TRUST_BASE}" ]]; then
+          if [[ ! "${IG_PR_BASE_SHA}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+            could_not_run 'the event names a base branch and no base commit. Pass the base in the base and trust-base inputs.'
+          fi
+          BASE_COMMIT="${IG_PR_BASE_SHA}"
+          BASE_FROM='the base commit in the pull request event'
+          # The commit GitHub merged this pull request onto, when its merge is
+          # what is checked out. Only then: a head commit can be a merge too,
+          # and its parents are the author's choice.
+          if [[ "${IG_EVENT_NAME}" == "pull_request" && "${HEAD_ID}" == "${IG_EVENT_SHA}" ]] &&
+            (( ${#PARENTS[@]} == 2 )) && [[ "${PARENTS[1]}" == "${IG_PR_HEAD_SHA}" ]]; then
+            BASE_COMMIT="${PARENTS[0]}"
+            BASE_FROM='the commit GitHub merged this pull request onto'
+          fi
+          if ! base_git cat-file -e "${BASE_COMMIT}^{commit}" 2>/dev/null; then
+            could_not_run "the base commit ${BASE_COMMIT} is not in the checkout. Set fetch-depth: 0 on actions/checkout."
+          fi
+          # The base branch may have moved on since. When its rules did too, a
+          # run by the older ones is not the answer the branch now wants. A ref
+          # can only stop the run here, never choose what it reads: when the
+          # checkout is a fork, origin is the fork, and its branches are the
+          # author's. An explicit trust-base input names the rules itself, so
+          # there is nothing to compare.
+          if [[ -z "${IG_TRUST_BASE}" ]]; then
+            BASE_REF_NAME="refs/remotes/origin/${GITHUB_BASE_REF}"
+            if ! BASE_REFS="$(base_git for-each-ref --format='%(objectname) %(refname)' "${BASE_REF_NAME}")"; then
+              could_not_run 'git could not list the refs of the checkout.'
+            fi
+            BASE_TIP=""
+            while read -r -a TIP; do
+              if [[ "${TIP[1]:-}" == "${BASE_REF_NAME}" ]]; then BASE_TIP="${TIP[0]}"; fi
+            done <<< "${BASE_REFS}"
+            if [[ -z "${BASE_TIP}" ]]; then
+              could_not_run "the base branch ${GITHUB_BASE_REF} is not in the checkout, so whether its rules have changed is not known. Set fetch-depth: 0 on actions/checkout."
+            fi
+            if [[ "${BASE_TIP}" != "${BASE_COMMIT}" ]]; then
+              # Every control file the CLI reads from the trust base, relative
+              # to the project. "are the ones the Action compares with the base
+              # branch" in packages/skill/tests/pull-request-change.test.ts
+              # fails when the CLI reads one that is not here.
+              if ! RULES="$(base_git diff-tree -r --no-renames --ignore-submodules=none --name-only "${BASE_COMMIT}" "${BASE_TIP}" -- \
+                ':(literal).intent-guard/intent-contract.yaml' \
+                ':(literal).conductor/intent-contract.yaml' \
+                ':(literal).intent-guard/config.yaml' \
+                ':(literal).conductor/config.yaml' \
+                ':(literal).intent-guard/contracts' \
+                ':(literal).conductor/contracts')"; then
+                could_not_run 'git could not compare the base commit with the base branch.'
+              fi
+              if [[ -n "${RULES}" ]]; then
+                could_not_run "the contract, config.yaml or the contracts archive on ${GITHUB_BASE_REF} in the checkout is not the one at ${BASE_COMMIT} (${BASE_FROM}). Update this branch from ${GITHUB_BASE_REF} and push."
+              fi
+            fi
+          fi
+          printf 'intent-guard: base branch %s, read at commit %s (%s)\n' "${GITHUB_BASE_REF}" "${BASE_COMMIT}" "${BASE_FROM}"
+        fi
+
+        # --base decides which paths are judged.
         if [[ -n "${IG_BASE}" ]]; then
           ARGS+=(--base "${IG_BASE}")
-        elif [[ -n "${GITHUB_BASE_REF:-}" ]]; then
-          ARGS+=(--base "origin/${GITHUB_BASE_REF}")
+        elif [[ -n "${BASE_COMMIT}" ]]; then
+          ARGS+=(--base "${BASE_COMMIT}")
         fi
 
         # --trust-base decides WHERE THE RULES COME FROM, which is a different
         # question from which paths are judged, so it is built separately even
-        # though both usually resolve to the same ref.
+        # though both are usually the same commit.
         #
         # There is no opt-out branch here on purpose: an explicit ref
         # REDIRECTS pull-request mode, it never disables it, and the validate
         # step refuses `off` before this line is reached.
         if [[ -n "${IG_TRUST_BASE}" ]]; then
           ARGS+=(--trust-base "${IG_TRUST_BASE}")
-        elif [[ -n "${GITHUB_BASE_REF:-}" ]]; then
-          ARGS+=(--trust-base "origin/${GITHUB_BASE_REF}")
+        elif [[ -n "${BASE_COMMIT}" ]]; then
+          ARGS+=(--trust-base "${BASE_COMMIT}")
         else
           # Reached only when the validate step was satisfied by `base` or
           # `paths` off a pull request. Those decide which paths are judged and

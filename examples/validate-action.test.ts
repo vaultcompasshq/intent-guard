@@ -21,9 +21,10 @@
 // from the step's own `working-directory`.
 
 import { afterAll, describe, expect, it } from "vitest";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -114,6 +115,8 @@ interface Context {
   runnerTemp: string;
   workspace: string;
   stepOutputs: Record<string, Record<string, string>>;
+  /** What the event says, by the name an expression reads it under. */
+  github: Record<string, string>;
 }
 
 /**
@@ -142,11 +145,20 @@ function evaluateExpression(template: string, context: Context, baseRef = ""): s
     // than read off `context`, because the same harness is reused across
     // both a pull_request and a push run of the same step.
     if (expression === "github.base_ref") return baseRef;
+    if (EVENT_VALUES.has(expression)) return context.github[expression] ?? "";
     const output = /^steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_]+)$/.exec(expression);
     if (output) return context.stepOutputs[output[1]]?.[output[2]] ?? "";
     throw new Error(`the harness cannot evaluate the expression ${expression}`);
   });
 }
+
+/** The event values the run step reads to find the base commit. */
+const EVENT_VALUES = new Set([
+  "github.event_name",
+  "github.sha",
+  "github.event.pull_request.head.sha",
+  "github.event.pull_request.base.sha",
+]);
 
 /** The step's declared env, with the runner's expansion applied. */
 function envForStep(id: string, context: Context, baseRef = ""): Record<string, string> {
@@ -366,6 +378,7 @@ function makeHarness(overrides: Record<string, string> = {}, npmVersion = "10.9.
     runnerTemp,
     workspace,
     stepOutputs: {},
+    github: {},
   };
 
   const npmRecord = join(dir, "npm-record.bin");
@@ -458,12 +471,59 @@ interface GateRun extends StepResult {
   harness: Harness;
 }
 
+const git = (cwd: string, ...args: string[]): string =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+    cwd,
+    encoding: "utf8",
+    stdio: "pipe",
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
+  }).trim();
+
+function commitFile(harness: Harness, file: string, body: string): string {
+  mkdirSync(dirname(join(harness.workspace, file)), { recursive: true });
+  writeFileSync(join(harness.workspace, file), body, "utf8");
+  git(harness.workspace, "add", "-f", file);
+  git(harness.workspace, "commit", "-q", "-m", "commit");
+  return git(harness.workspace, "rev-parse", "HEAD");
+}
+
+interface Pull {
+  base: string;
+  head: string;
+  merge: string;
+}
+
+/**
+ * main at `base`, a pull request at `head`, and GitHub's merge of the two
+ * checked out, the way actions/checkout leaves it, with the event to match.
+ */
+function checkoutPullRequest(harness: Harness, baseFiles: Record<string, string> = {}): Pull {
+  const ws = harness.workspace;
+  git(ws, "init", "-q", "-b", "main");
+  let base = commitFile(harness, "a.txt", "base\n");
+  for (const [file, body] of Object.entries(baseFiles)) base = commitFile(harness, file, body);
+  git(ws, "checkout", "-q", "-b", "feature");
+  const head = commitFile(harness, "b.txt", "head\n");
+  git(ws, "checkout", "-q", "--detach", base);
+  git(ws, "merge", "-q", "--no-ff", "-m", "merge", head);
+  const merge = git(ws, "rev-parse", "HEAD");
+  git(ws, "update-ref", "refs/remotes/origin/main", base);
+  harness.context.github = {
+    "github.event_name": "pull_request",
+    "github.sha": merge,
+    "github.event.pull_request.head.sha": head,
+    "github.event.pull_request.base.sha": base,
+  };
+  return { base, head, merge };
+}
+
 function runGate(
   harness: Harness,
   event: Record<string, string> = PULL_REQUEST_EVENT,
   extra: Record<string, string> = {},
   script: string = runScript,
 ): GateRun {
+  if (event.GITHUB_BASE_REF && !harness.context.github["github.sha"]) checkoutPullRequest(harness);
   const result = execScript(script, {
     cwd: cwdForStep("run", harness.context),
     env: {
@@ -538,6 +598,8 @@ const AMBIENT = new Set([
   "HOME",
   "IFS",
   "BASH_REMATCH",
+  // git's own, read only to see whether the workflow set it.
+  "GIT_COMMON_DIR",
   // Set by bash after every pipeline, like BASH_REMATCH after a match: the
   // run step reads the gate's own status out of it in text mode.
   "PIPESTATUS",
@@ -547,13 +609,13 @@ function referencedVariables(script: string): string[] {
   const referenced = new Set<string>();
   for (const match of script.matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)) referenced.add(match[1]);
   const assigned = new Set<string>();
-  for (const match of script.matchAll(/^[ \t]*(?:local[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=/gm)) {
+  for (const match of script.matchAll(/^[ \t]*(?:local[ \t]+|if ! )?([A-Za-z_][A-Za-z0-9_]*)=/gm)) {
     assigned.add(match[1]);
   }
   for (const match of script.matchAll(/\bfor[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+in\b/g)) {
     assigned.add(match[1]);
   }
-  for (const match of script.matchAll(/\bread\b[^\n]*-a[ \t]+([A-Za-z_][A-Za-z0-9_]*)/g)) {
+  for (const match of script.matchAll(/\bread\b[^\n]*-[ar][ \t]+([A-Za-z_][A-Za-z0-9_]*)/g)) {
     assigned.add(match[1]);
   }
   return [...referenced].filter((name) => !assigned.has(name) && !AMBIENT.has(name)).sort();
@@ -625,7 +687,7 @@ describe("action.yml installs the gate from outside the tree it judges", () => {
       "install",
       "-g",
       "--ignore-scripts",
-      "@vaultcompass/intent-guard@1.13.1",
+      "@vaultcompass/intent-guard@1.14.0",
     ]);
   });
 
@@ -765,23 +827,22 @@ describe("action.yml installs the gate from outside the tree it judges", () => {
 
 describe("action.yml runs the installed binary and nothing else", () => {
   it("calls the gate by absolute path, with an absolute project root", () => {
-    // origin/ prefixed, not bare: GITHUB_BASE_REF is a branch NAME, and after
-    // actions/checkout only the remote-tracking ref exists locally. A bare
-    // "main" resolves to nothing on a detached-HEAD checkout, and intent-guard
-    // exits 2 for a reason that has nothing to do with the change.
+    // Both flags get the base commit, by id. Which commit that is, is in "the
+    // base commit of a pull request" below.
     //
     // --project absolute because this step runs from the runner temp: a
     // relative root would resolve against that instead of the checkout.
     const run = runAction();
+    const base = git(run.harness.workspace, "rev-parse", "refs/remotes/origin/main");
     expect(run.status).toBe(0);
     expect(run.argv).toEqual([
       "check",
       "--project",
       `${run.harness.workspace}/.`,
       "--base",
-      "origin/main",
+      base,
       "--trust-base",
-      "origin/main",
+      base,
     ]);
     expect(run.harness.gateBin).toBe(
       join(run.harness.runnerTemp, "intent-guard-action/bin/intent-guard"),
@@ -891,6 +952,41 @@ describe("action.yml runs the installed binary and nothing else", () => {
     );
   });
 
+  it("refuses a project reached through a symlink in the checkout on a pull request", () => {
+    for (const [project, link] of [["app", "app"], ["packages/app", "packages"], ["./app/", "app"]] as const) {
+      const harness = makeHarness({ project });
+      mkdirSync(join(harness.workspace, "sample", "app"), { recursive: true });
+      symlinkSync("sample", join(harness.workspace, link));
+      runInstall(harness);
+      const run = runGate(harness);
+      expect(run.status).not.toBe(0);
+      expect(run.stdout).toMatch(/::error::.*`project`.*symlink/);
+      expect(run.argv).toEqual([]);
+    }
+    const plain = makeHarness({ project: "app" });
+    mkdirSync(join(plain.workspace, "app"));
+    runInstall(plain);
+    expect(runGate(plain).argv).toContain("--trust-base");
+  });
+
+  it("refuses a project inside another repository when the event has no pull request to look for", () => {
+    const event = { GITHUB_EVENT_NAME: "merge_group", GITHUB_BASE_REF: "" };
+    for (const entry of ["file", "directory", "link"]) {
+      const harness = makeHarness({ project: "packages/app/sub", "trust-base": "refs/remotes/origin/main" });
+      mkdirSync(join(harness.workspace, ".git"));
+      const app = join(harness.workspace, "packages", "app");
+      mkdirSync(join(app, "sub"), { recursive: true });
+      if (entry === "file") writeFileSync(join(app, ".git"), "gitdir: ../../.git/modules/app\n", "utf8");
+      else if (entry === "directory") mkdirSync(join(app, ".git"));
+      else symlinkSync("nowhere", join(app, ".git"));
+      runInstall(harness);
+      const run = runGate(harness, event);
+      expect(run.status).not.toBe(0);
+      expect(run.stdout).toMatch(/::error::.*`project`.*submodule or another repository/);
+      expect(run.argv).toEqual([]);
+    }
+  });
+
   it("publishes no result file when the gate died before writing one", () => {
     // Exit 2 in JSON mode leaves the redirect target created and empty. A
     // `result-file` output pointing at an empty file is worse than none: the
@@ -951,6 +1047,346 @@ describe("action.yml runs the installed binary and nothing else", () => {
   });
 });
 
+// Real checkouts: what the step passes, and when it stops instead.
+describe("action.yml: the base commit of a pull request", () => {
+  const TIP = "refs/remotes/origin/main";
+  const BASE_SHA = "github.event.pull_request.base.sha";
+  const HEAD_SHA = "github.event.pull_request.head.sha";
+
+  function pull(inputs: Record<string, string> = {}, files: Record<string, string> = {}): Pull & { harness: Harness } {
+    const harness = makeHarness(inputs);
+    return { harness, ...checkoutPullRequest(harness, files) };
+  }
+
+  /** A newer commit on the base branch, touching one file. */
+  function moveBase(p: Pull & { harness: Harness }, file: string): void {
+    const ws = p.harness.workspace;
+    git(ws, "checkout", "-q", "--detach", p.base);
+    git(ws, "update-ref", TIP, commitFile(p.harness, file, "newer\n"));
+    git(ws, "checkout", "-q", "--detach", p.merge);
+  }
+
+  const passed = (id: string, project = "."): ((run: GateRun) => void) => (run) =>
+    expect(run.argv).toEqual([
+      "check", "--project", `${run.harness.workspace}/${project}`, "--base", id, "--trust-base", id,
+    ]);
+
+  function expectStopped(run: GateRun, says: string): void {
+    expect(run.stdout).toContain(says);
+    expect(run.argv).toEqual([]);
+    expect(run.outputs).toContain("exit_code=2\n");
+    expect(run.status).toBe(2);
+  }
+
+  const emptyCommit = (p: { harness: Harness }, tree: string, ...parents: string[]): string =>
+    git(p.harness.workspace, "commit-tree", "-m", "made", ...parents.flatMap((id) => ["-p", id]), `${tree}^{tree}`);
+
+  const checkout = (p: { harness: Harness }, id: string): void => {
+    git(p.harness.workspace, "checkout", "-q", "--detach", id);
+  };
+
+  it("is the first parent of GitHub's merge, not the older commit the event names", () => {
+    const p = pull();
+    p.harness.context.github[BASE_SHA] = emptyCommit(p, p.base);
+    moveBase(p, "c.txt");
+    const run = runGate(p.harness);
+    passed(p.base)(run);
+    expect(run.stdout).toContain(`base branch main, read at commit ${p.base}`);
+  });
+
+  it("is the event's for any other checkout, never one a ref names", () => {
+    // The head commit itself.
+    const p = pull();
+    moveBase(p, "c.txt");
+    checkout(p, p.head);
+    passed(p.base)(runGate(p.harness));
+    // A merge of the author's own: its first parent is not used.
+    const q = pull();
+    checkout(q, emptyCommit(q, q.merge, emptyCommit(q, q.base), q.head));
+    passed(q.base)(runGate(q.harness));
+    // Another event, where github.sha is not the merge.
+    const r = pull();
+    const other = emptyCommit(r, r.base);
+    r.harness.context.github["github.event_name"] = "pull_request_target";
+    r.harness.context.github[BASE_SHA] = other;
+    passed(other)(runGate(r.harness));
+    // A commit on top of the head.
+    const s = pull();
+    checkout(s, emptyCommit(s, s.head, s.head));
+    passed(s.base)(runGate(s.harness));
+  });
+
+  it("is never a fork's branch, when the checkout is the fork", () => {
+    const strict = 'budget:\n  protected_paths:\n    - "**"\n';
+    // origin is the author's repository: its main has looser rules, or the
+    // same rules and more commits.
+    for (const event of ["pull_request", "pull_request_target"]) {
+      const p = pull({}, { ".intent-guard/config.yaml": strict });
+      p.harness.context.github["github.event_name"] = event;
+      moveBase(p, ".intent-guard/config.yaml");
+      checkout(p, p.head);
+      expectStopped(runGate(p.harness), `is not the one at ${p.base}`);
+      const q = pull({}, { ".intent-guard/config.yaml": strict });
+      q.harness.context.github["github.event_name"] = event;
+      moveBase(q, "c.txt");
+      checkout(q, q.head);
+      passed(q.base)(runGate(q.harness));
+    }
+    // The base commit is not in a fork that is behind.
+    const r = pull();
+    r.harness.context.github[BASE_SHA] = "a".repeat(40);
+    checkout(r, r.head);
+    expectStopped(runGate(r.harness), "is not in the checkout. Set fetch-depth: 0");
+  });
+
+  it("stops the run when the event names no base commit", () => {
+    for (const id of ["", "main"]) {
+      const p = pull();
+      p.harness.context.github[BASE_SHA] = id;
+      expectStopped(runGate(p.harness), "no base commit");
+    }
+  });
+
+  it("stops the run when the checkout does not contain the pull request", () => {
+    const explicit = { base: "refs/remotes/origin/main", "trust-base": "refs/remotes/origin/main" };
+    for (const event of ["pull_request_target", "pull_request"]) {
+      for (const inputs of [{}, explicit, { paths: "a.txt" }]) {
+        const p = pull(inputs);
+        moveBase(p, "c.txt");
+        p.harness.context.github["github.event_name"] = event;
+        checkout(p, TIP);
+        expectStopped(runGate(p.harness), "the checkout does not contain this pull request");
+      }
+    }
+    // A head commit git does not have, one only the message names, and none.
+    const p = pull();
+    p.harness.context.github[HEAD_SHA] = "a".repeat(40);
+    expectStopped(runGate(p.harness), "the checkout does not contain this pull request");
+    const q = pull();
+    checkout(q, git(q.harness.workspace, "commit-tree", "-m", `x\n\nparent ${q.head}`, "-p", q.base, `${q.base}^{tree}`));
+    expectStopped(runGate(q.harness), "the checkout does not contain this pull request");
+    for (const id of ["", "feature"]) {
+      const r = pull();
+      r.harness.context.github[HEAD_SHA] = id;
+      expectStopped(runGate(r.harness), "no head commit");
+    }
+  }, 120_000);
+
+  /** The merge alone, the way actions/checkout leaves it with no fetch-depth. */
+  function shallow(inputs: Record<string, string> = {}): Harness {
+    const p = pull();
+    git(p.harness.workspace, "update-ref", "refs/pull/1/merge", p.merge);
+    const harness = makeHarness(inputs);
+    const ws = harness.workspace;
+    git(ws, "init", "-q");
+    git(ws, "fetch", "-q", "--depth=1", `file://${p.harness.workspace}`, "refs/pull/1/merge");
+    git(ws, "checkout", "-q", "--detach", p.merge);
+    harness.context.github = p.harness.context.github;
+    return harness;
+  }
+
+  it("stops the run when it is not in a shallow checkout", () => {
+    expectStopped(runGate(shallow()), "fetch-depth: 0");
+    // The merge still records the head as its parent, so what an explicit
+    // input names is for the gate to look up.
+    const refs = { base: "refs/remotes/origin/main", "trust-base": "refs/remotes/origin/main" };
+    expect(runGate(shallow(refs)).argv).toContain("--trust-base");
+  });
+
+  it("is found in a checkout below the workspace root", () => {
+    const below = (project: string): Pull & { harness: Harness } => {
+      const harness = makeHarness({ project });
+      const inner = { ...harness, workspace: join(harness.workspace, "src") };
+      mkdirSync(inner.workspace);
+      return { harness, ...checkoutPullRequest(inner, { "app/x.txt": "x\n" }) };
+    };
+    for (const project of ["src", "src/app"]) {
+      const p = below(project);
+      passed(p.base, project)(runGate(p.harness));
+    }
+    // A repository inside that checkout is not the pull request.
+    const p = below("src/app");
+    git(join(p.harness.workspace, "src", "app"), "init", "-q");
+    commitFile({ ...p.harness, workspace: join(p.harness.workspace, "src", "app") }, "a.txt", "x\n");
+    expectStopped(runGate(p.harness), "the checkout does not contain this pull request");
+  });
+
+  const useRealGate = (harness: Harness): void => {
+    const gate = join(ROOT, "packages/cli/dist/intent-guard.js");
+    writeFileSync(harness.gateBin, `#!/bin/sh\nexec "${process.execPath}" "${gate}" "$@"\n`, { mode: 0o755 });
+  };
+
+  it("is found in a second checkout, beside the base branch at the workspace root", () => {
+    const contract = `contract_id: ic-20261226-dddddd
+version: 1.0.0
+original_ask: Update the docs.
+in_scope:
+  - Update the docs
+out_of_scope: []
+constraints: []
+acceptance_criteria:
+  - id: ac-1
+    description: The docs are updated
+    testable: true
+frozen_at: "2026-12-26T00:00:00.000Z"
+frozen_by: user
+approval:
+  approved_by: alice
+  approved_at: "2026-12-26T00:00:00.000Z"
+  method: explicit-flag
+pivot_log: []
+budget:
+  protected_paths:
+    - "secrets/**"
+`;
+    for (const [file, code] of [["docs/a.md", 0], ["secrets/k", 1]] as const) {
+      const harness = makeHarness({ project: "pr" });
+      git(harness.workspace, "init", "-q", "-b", "main");
+      commitFile(harness, "a.txt", "base\n");
+      const inner = { ...harness, workspace: join(harness.workspace, "pr") };
+      mkdirSync(inner.workspace);
+      const p = checkoutPullRequest(inner, { ".intent-guard/intent-contract.yaml": contract });
+      checkout({ harness: inner }, p.head);
+      harness.context.github["github.event_name"] = "pull_request_target";
+      harness.context.github[HEAD_SHA] = commitFile(inner, file, "x\n");
+      useRealGate(harness);
+      const run = runGate(harness);
+      expect(run.stdout).toContain(`read at commit ${p.base}`);
+      expect({ file, outputs: run.outputs }).toEqual({
+        file,
+        outputs: expect.stringContaining(`exit_code=${code}\n`),
+      });
+    }
+    // A link to that checkout is refused, whoever made it.
+    const harness = makeHarness({ project: "link" });
+    const inner = { ...harness, workspace: join(harness.workspace, "pr") };
+    mkdirSync(inner.workspace);
+    checkoutPullRequest(inner);
+    symlinkSync("pr", join(harness.workspace, "link"));
+    const run = runGate(harness);
+    expect(run.status).not.toBe(0);
+    expect(run.stdout).toMatch(/::error::.*`project`.*symlink/);
+    expect(run.argv).toEqual([]);
+  });
+
+  it("is not looked for in a submodule of a fork", () => {
+    const p = pull({ project: "app" });
+    const ws = p.harness.workspace;
+    const fork = join(tempDir(), "fork");
+    git(tmpdir(), "clone", "-q", ws, fork);
+    git(fork, "checkout", "-q", "-B", "main", p.base);
+    checkout(p, p.head);
+    git(ws, "-c", "protocol.file.allow=always", "submodule", "add", "-q", "-b", "main", fork, "app");
+    git(ws, "commit", "-q", "-m", "submodule");
+    const head = git(ws, "rev-parse", "HEAD");
+    p.harness.context.github[HEAD_SHA] = head;
+    expectStopped(runGate(p.harness), "the checkout does not contain this pull request");
+    // A workflow that moves submodules to their branch can bring in one that
+    // was built on the head. The gate itself refuses it.
+    git(join(ws, "app"), "fetch", "-q", ws, head);
+    git(join(ws, "app"), "checkout", "-q", "--detach", head);
+    git(join(ws, "app"), "update-ref", TIP, p.base);
+    useRealGate(p.harness);
+    const run = runGate(p.harness);
+    expect(run.stderr).toContain("is a submodule");
+    expect(run.outputs).toContain("exit_code=2\n");
+  });
+
+  it("is not needed on an event with a pull request and no base ref, but the pull request is", () => {
+    const event = { GITHUB_EVENT_NAME: "pull_request_review", GITHUB_BASE_REF: "" };
+    const inputs = { base: "refs/remotes/origin/main" };
+    const p = pull(inputs);
+    p.harness.context.github["github.event_name"] = "pull_request_review";
+    expect(runGate(p.harness, event).argv.slice(3)).toEqual(["--base", "refs/remotes/origin/main"]);
+    const q = pull(inputs);
+    q.harness.context.github["github.event_name"] = "pull_request_review";
+    checkout(q, q.base);
+    expectStopped(runGate(q.harness, event), "the checkout does not contain this pull request");
+  });
+
+  it("stays when the base branch moved on and the rules there are the same", () => {
+    // The second is another project's rules, not this one's.
+    for (const file of ["c.txt", ".intent-guard/config.yaml"]) {
+      const p = pull({ project: "app" }, { "app/x.txt": "x\n" });
+      moveBase(p, file);
+      passed(p.base, "app")(runGate(p.harness));
+    }
+  });
+
+  it("stops the run when a control file on the base branch has changed since", () => {
+    for (const dir of [".intent-guard", ".conductor"]) {
+      for (const file of ["intent-contract.yaml", "config.yaml", "contracts/ic-1.yaml"]) {
+        for (const project of [".", "app"]) {
+          const p = pull({ project }, { "app/x.txt": "x\n" });
+          moveBase(p, join(project, dir, file));
+          expectStopped(runGate(p.harness), "Update this branch from main and push");
+        }
+      }
+    }
+  }, 120_000);
+
+  it("does not change with a planted tag or branch", () => {
+    const p = pull();
+    for (const ref of ["tags/origin/main", "heads/origin/main", "tags/main", "tags/HEAD", "heads/HEAD"]) {
+      git(p.harness.workspace, "update-ref", `refs/${ref}`, p.head);
+    }
+    passed(p.base)(runGate(p.harness));
+  });
+
+  it("stops the run when the base branch is not in the checkout", () => {
+    const p = pull();
+    git(p.harness.workspace, "update-ref", "-d", TIP);
+    expectStopped(runGate(p.harness), "the base branch main is not in the checkout");
+    checkout(p, p.head);
+    git(p.harness.workspace, "update-ref", "refs/tags/origin/main", p.base);
+    expectStopped(runGate(p.harness), "the base branch main is not in the checkout");
+  });
+
+  it("stops the run when the project is a repository made of committed files", () => {
+    const bare = join(tempDir(), "bare");
+    git(tmpdir(), "init", "-q", "--bare", bare);
+    for (const names of [["HEAD", "objects", "refs"], ["HEAD", "commondir"], ["HEAD", "link"]]) {
+      const p = pull({ project: "app" }, { "app/sub/x.txt": "x\n" });
+      const app = join(p.harness.workspace, "app");
+      for (const name of names) {
+        if (name === "commondir") writeFileSync(join(app, name), "../common\n", "utf8");
+        else if (name === "link") symlinkSync("nowhere", join(app, "refs"));
+        else cpSync(join(bare, name), join(app, name), { recursive: true });
+      }
+      expectStopped(runGate(p.harness), "holds HEAD and refs (or commondir)");
+    }
+  });
+
+  it("gives way to an explicit input, which is passed as it is", () => {
+    // Both given: no base is looked up, so a missing base branch does not matter.
+    const both = pull({ base: "refs/heads/feature", "trust-base": "refs/remotes/origin/release" });
+    git(both.harness.workspace, "update-ref", "-d", TIP);
+    expect(runGate(both.harness).argv.slice(3)).toEqual([
+      "--base", "refs/heads/feature", "--trust-base", "refs/remotes/origin/release",
+    ]);
+    // One given: the other is still the commit. The rules on the base branch
+    // matter only when they are the ones used.
+    const trust = pull({ "trust-base": "refs/remotes/origin/release" });
+    moveBase(trust, ".intent-guard/config.yaml");
+    expect(runGate(trust.harness).argv.slice(3)).toEqual([
+      "--base", trust.base, "--trust-base", "refs/remotes/origin/release",
+    ]);
+    const base = pull({ base: "refs/heads/feature" });
+    expect(runGate(base.harness).argv.slice(3)).toEqual(["--base", "refs/heads/feature", "--trust-base", base.base]);
+    const moved = pull({ base: "refs/heads/feature" });
+    moveBase(moved, ".intent-guard/config.yaml");
+    expectStopped(runGate(moved.harness), "Update this branch from main and push");
+  });
+
+  it("is one the real gate judges the change against", () => {
+    const p = pull({ "require-frozen": "false" }, { ".intent-guard/config.yaml": "{}\n" });
+    useRealGate(p.harness);
+    const run = runGate(p.harness);
+    expect(run.stdout + run.stderr).toContain(`control inputs from: ${p.base}`);
+    expect(run.outputs).toContain("exit_code=0\n");
+  });
+});
+
 describe("action.yml validates its inputs before a shell sees them", () => {
   it("accepts the defaults on a pull request", () => {
     const accepted = runValidate();
@@ -964,7 +1400,7 @@ describe("action.yml validates its inputs before a shell sees them", () => {
     // the run, a value beginning with a dot or ending in .tgz is read by npm
     // as a PATH, and a leading-zero string is invalid semver so npm reads it
     // as a dist-tag too.
-    expect(runValidate({ version: "1.13.1" }).status).toBe(0);
+    expect(runValidate({ version: "1.14.0" }).status).toBe(0);
     for (const rejected of [
       ".",
       "..",
@@ -1108,9 +1544,9 @@ describe("action.yml validates its inputs, pinning the gate backward on a pull r
   }
 
   // The same validate script, with the tag constant advanced by one minor
-  // version: the action as it will be the day a 1.14.0 gate ships and this tag
+  // version: the action as it will be the day a 1.15.0 gate ships and this tag
   // starts shipping it. NOT here because the rule is invisible on the shipped
-  // file -- it is visible, every published version below 1.13.1 is refused
+  // file -- it is visible, every published version below 1.14.0 is refused
   // there already -- but because this exercises the comparison at a boundary
   // the published set cannot reach today, where the minor leg of the
   // comparison does the work rather than the major leg.
@@ -1157,24 +1593,28 @@ describe("action.yml validates its inputs, pinning the gate backward on a pull r
 
   it("refuses a below-tag pin on a pull request, on the shipped file", () => {
     // 1.5.1 is a real published version, well-formed, and it clears the shape
-    // check. It sits below the tag this action ships (1.13.1) and is refused
+    // check. It sits below the tag this action ships (1.14.0) and is refused
     // here rather than several steps later at the gate itself.
     const refused = runValidate({ version: "1.5.1" }, PULL_REQUEST_EVENT);
     expect(refused.status).toBe(1);
     // Both numbers, for the same reason the npm floor names both.
     expect(refused.stdout).toContain("1.5.1");
-    expect(refused.stdout).toContain("1.13.1");
+    expect(refused.stdout).toContain("1.14.0");
     expect(refused.stdout).toMatch(/pull request/);
     expect(refused.stdout).toContain("REMOVE the `version` input");
+    // The pull-request rule answers first, in its own words, and the floor
+    // that holds on every event is not what this run is told about.
+    expect(refused.stdout).not.toMatch(/on any event/);
 
-    // The same input off the pull-request event is accepted, which is what
-    // makes the refusal above a property of the EVENT and not of the value.
-    // `paths` is supplied because a push run with neither `base` nor `paths`
-    // is refused for an unrelated reason: the gate would otherwise have
-    // nothing to judge.
-    expect(
-      runValidate({ version: "1.5.1", paths: "src/app.ts" }, PUSH_EVENT).status,
-    ).toBe(0);
+    // The same input off the pull-request event used to be accepted. Since
+    // 1.14.0 it is refused there too, by the floor and not by this rule, so
+    // the answer no longer talks about pull requests. `paths` is supplied
+    // because a push run with neither `base` nor `paths` is refused for an
+    // unrelated reason: the gate would otherwise have nothing to judge.
+    const onPush = runValidate({ version: "1.5.1", paths: "src/app.ts" }, PUSH_EVENT);
+    expect(onPush.status).toBe(1);
+    expect(onPush.stdout).toMatch(/on any event/);
+    expect(onPush.stdout).not.toMatch(/pull request/);
   });
 
   it("refuses a pull request that asks for a gate older than the tag ships", () => {
@@ -1188,29 +1628,34 @@ describe("action.yml validates its inputs, pinning the gate backward on a pull r
     const run = runValidateScript(future, { version: "1.5.2" }, PULL_REQUEST_EVENT);
     expect(run.status).toBe(1);
     expect(run.stdout).toContain("1.5.2");
-    expect(run.stdout).toContain("1.14.0");
+    expect(run.stdout).toContain("1.15.0");
     expect(run.stdout).toMatch(/pull request/);
     expect(run.stdout).toContain("REMOVE the `version` input");
   });
 
   it("refuses a pull request pinned to a lower patch at the same major.minor", () => {
-    // On the shipped file this arm is live: 1.13.0 is published, well-formed,
-    // and sits at the same major.minor with a lower patch than the tag (1.13.1).
-    const shipped = runValidate({ version: "1.13.0" }, PULL_REQUEST_EVENT);
+    // On the shipped file this arm cannot be reached: the tag is 1.14.0, a
+    // patch of 0, so no version sits at the same major.minor below it. What
+    // the shipped file does refuse is the release this tag replaces: 1.13.1
+    // is published, well-formed, and one minor below the tag, so the minor
+    // leg of the comparison turns it away.
+    const shipped = runValidate({ version: "1.13.1" }, PULL_REQUEST_EVENT);
     expect(shipped.status).toBe(1);
-    expect(shipped.stdout).toContain("1.13.0");
     expect(shipped.stdout).toContain("1.13.1");
+    expect(shipped.stdout).toContain("1.14.0");
     expect(shipped.stdout).toMatch(/pull request/);
     expect(shipped.stdout).toContain("REMOVE the `version` input");
 
-    // Raising the tag's patch leg by 2 as well makes 1.13.2 (same
+    // The same-minor-lower-patch arm itself is driven on a patched copy.
+    // Raising the tag's patch leg by 2 makes the tag 1.14.2 and 1.14.1 (same
     // major.minor, lower patch) a case that arm alone must catch, whatever
-    // patch the shipped tag carries.
+    // patch the shipped tag carries. 1.14.1 clears the floor that holds on
+    // every event, so the refusal is this arm's and nothing else's.
     const patched = scriptWithPatchOverride();
-    const run = runValidateScript(patched, { version: "1.13.2" }, PULL_REQUEST_EVENT);
+    const run = runValidateScript(patched, { version: "1.14.1" }, PULL_REQUEST_EVENT);
     expect(run.status).toBe(1);
-    expect(run.stdout).toContain("1.13.2");
-    expect(run.stdout).toContain("1.13.3");
+    expect(run.stdout).toContain("1.14.1");
+    expect(run.stdout).toContain("1.14.2");
     expect(run.stdout).toMatch(/pull request/);
     expect(run.stdout).toContain("REMOVE the `version` input");
   });
@@ -1220,20 +1665,29 @@ describe("action.yml validates its inputs, pinning the gate backward on a pull r
     // step uses to decide whether to pass --trust-base under auto. Off that
     // event, a push run is as author-controlled as a pull request already is,
     // which is scope, not safety.
+    //
+    // The helper advances the tag to one minor past the shipped one, so
+    // 1.14.0 and 1.14.9 sit below the tag there. Both clear the floor that
+    // holds on every event (1.14.0), so what is shown is this rule's scope:
+    // a push run may pin below the tag, and a pull request may not.
     const future = scriptWithFutureTag();
-    expect(
-      runValidateScript(future, { version: "1.5.2", paths: "src/app.ts" }, PUSH_EVENT).status,
-    ).toBe(0);
-    expect(
-      runValidateScript(future, { version: "1.5.9", paths: "src/app.ts" }, PUSH_EVENT).status,
-    ).toBe(0);
+    for (const belowTag of ["1.14.0", "1.14.9"]) {
+      expect([
+        belowTag,
+        runValidateScript(future, { version: belowTag, paths: "src/app.ts" }, PUSH_EVENT).status,
+      ]).toEqual([belowTag, 0]);
+      expect([
+        belowTag,
+        runValidateScript(future, { version: belowTag }, PULL_REQUEST_EVENT).status,
+      ]).toEqual([belowTag, 1]);
+    }
   });
 
   it("allows pinning forward on a pull request, and orders numerically", () => {
-    // The helper advances the tag by one minor, so the floor here is 1.14.0.
-    // 1.14.0 and 1.15.0 order above 1.9.x numerically, not as text.
+    // The helper advances the tag by one minor, so the floor here is 1.15.0.
+    // 1.15.0 and 1.16.0 order above 1.9.x numerically, not as text.
     const future = scriptWithFutureTag();
-    for (const ok of ["1.14.0", "1.14.1", "1.15.0", "2.0.0", "10.0.0"]) {
+    for (const ok of ["1.15.0", "1.15.1", "1.16.0", "2.0.0", "10.0.0"]) {
       expect([
         ok,
         runValidateScript(future, { version: ok }, PULL_REQUEST_EVENT).status,
@@ -1250,12 +1704,12 @@ describe("action.yml validates its inputs, pinning the gate backward on a pull r
     expect(runValidate({}, PULL_REQUEST_EVENT).status).toBe(0);
     // 1.10.0 is the case a lexicographic comparison gets wrong: it sorts
     // below 1.9.0 as text and above it as a version. It is refused as
-    // below the shipped tag (1.13.1), as 1.9.0 is, and so is 1.13.0, the
+    // below the shipped tag (1.14.0), as 1.9.0 is, and so is 1.13.1, the
     // release this tag replaces.
-    for (const ok of ["1.13.1", "1.13.2", "1.14.0", "2.0.0"]) {
+    for (const ok of ["1.14.0", "1.14.1", "1.15.0", "2.0.0"]) {
       expect([ok, runValidate({ version: ok }, PULL_REQUEST_EVENT).status]).toEqual([ok, 0]);
     }
-    for (const older of ["1.13.0", "1.12.0", "1.11.0", "1.10.6", "1.10.5", "1.10.4", "1.10.3", "1.10.2", "1.10.1", "1.10.0", "1.9.0", "1.8.1"]) {
+    for (const older of ["1.13.1", "1.13.0", "1.12.0", "1.11.0", "1.10.6", "1.10.5", "1.10.4", "1.10.3", "1.10.2", "1.10.1", "1.10.0", "1.9.0", "1.8.1"]) {
       expect([older, runValidate({ version: older }, PULL_REQUEST_EVENT).status]).toEqual([
         older,
         1,
@@ -1318,6 +1772,122 @@ describe("action.yml validates its inputs, pinning the gate backward on a pull r
     const gateAt = code.indexOf('-n "${GITHUB_BASE_REF:-}"', shapeAt);
     expect(gateAt).toBeGreaterThan(shapeAt);
     expect(gateAt).toBeLessThan(initAt);
+  });
+});
+
+describe("action.yml validates its inputs, the gate floor on every event", () => {
+  // Read out of action.yml, as the tag constant is above: a copy here would
+  // go on agreeing with itself after the action moved.
+  function constantPart(name: "IG_TAG_SCANNER" | "IG_SCANNER_FLOOR", part: "MAJOR" | "MINOR" | "PATCH"): number {
+    const found = new RegExp(`${name}_${part}=([0-9]+)`).exec(actionYmlText);
+    expect([name, part, found === null]).toEqual([name, part, false]);
+    return Number((found as RegExpExecArray)[1]);
+  }
+
+  function runScript(
+    script: string,
+    overrides: Record<string, string>,
+    event: Record<string, string>,
+  ): StepResult {
+    const harness = makeHarness(overrides);
+    return execScript(script, {
+      cwd: cwdForStep("validate", harness.context),
+      env: {
+        ...ambientFor(harness, event),
+        ...envForStep("validate", harness.context, event.GITHUB_BASE_REF ?? ""),
+      },
+    });
+  }
+
+  // `paths` is supplied on every push run because a push run with neither
+  // `base` nor `paths` is refused for an unrelated reason.
+  const ON_PUSH = { paths: "src/app.ts" };
+
+  it("refuses a version below the floor off a pull request, and says why and what to do", () => {
+    // THE HOLE THIS CLOSES. 1.14.0 is the first gate with the checks the
+    // action relies on. The pull-request rule holds on one event, so a push,
+    // a schedule or a manual run could still choose an older gate through the
+    // `version` input and run without them.
+    //
+    // 1.9.0 is the case a text comparison gets wrong: it sorts ABOVE 1.14.0
+    // as a string and below it as a version.
+    for (const older of ["1.13.1", "1.13.0", "1.12.0", "1.10.0", "1.9.0", "1.5.1", "0.99.0"]) {
+      const refused = runValidate({ version: older, ...ON_PUSH }, PUSH_EVENT);
+      expect([older, refused.status]).toEqual([older, 1]);
+      // Both numbers, the reason, and both remedies.
+      expect(refused.stdout).toContain(`asks for gate ${older}`);
+      expect(refused.stdout).toContain("no gate older than 1.14.0, on any event");
+      expect(refused.stdout).toContain("would run without them");
+      expect(refused.stdout).toContain("REMOVE the `version` input");
+      expect(refused.stdout).toContain("or raise it to 1.14.0 or newer");
+      // Not the pull-request rule's answer: this is not a pull request.
+      expect(refused.stdout).not.toMatch(/pull request/);
+    }
+  });
+
+  it("accepts the floor, the default and anything above it off a pull request", () => {
+    expect(runValidate({ ...ON_PUSH }, PUSH_EVENT).status).toBe(0);
+    for (const ok of ["1.14.0", "1.14.1", "1.15.0", "1.100.0", "2.0.0", "10.0.0"]) {
+      expect([ok, runValidate({ version: ok, ...ON_PUSH }, PUSH_EVENT).status]).toEqual([ok, 0]);
+    }
+  });
+
+  it("does not move when the tag does", () => {
+    // The tag advanced by one minor, as after the next minor release. The
+    // floor is a constant of its own: it still refuses 1.13.1, still names
+    // 1.14.0 and not the newer tag, and still accepts 1.14.0 on a push.
+    const future = validateScript
+      .replace(
+        /IG_TAG_SCANNER_MINOR=([0-9]+)/,
+        (_all, digits) => `IG_TAG_SCANNER_MINOR=${Number(digits) + 1}`,
+      )
+      .replace(/IG_TAG_SCANNER_PATCH=([0-9]+)/, "IG_TAG_SCANNER_PATCH=0");
+    expect(future).not.toBe(validateScript);
+    const refused = runScript(future, { version: "1.13.1", ...ON_PUSH }, PUSH_EVENT);
+    expect(refused.status).toBe(1);
+    expect(refused.stdout).toContain("no gate older than 1.14.0, on any event");
+    expect(runScript(future, { version: "1.14.0", ...ON_PUSH }, PUSH_EVENT).status).toBe(0);
+  });
+
+  it("is never above the gate this tag ships", () => {
+    // Compared as numbers, leg by leg. A floor above the tag would refuse the
+    // `version` default, and every consumer with no `version` input would go
+    // red on every event.
+    const tag = (["MAJOR", "MINOR", "PATCH"] as const).map((part) => constantPart("IG_TAG_SCANNER", part));
+    const floor = (["MAJOR", "MINOR", "PATCH"] as const).map((part) => constantPart("IG_SCANNER_FLOOR", part));
+    const firstDifference = tag.map((leg, at) => leg - floor[at]).find((delta) => delta !== 0) ?? 0;
+    expect([tag, floor, firstDifference >= 0]).toEqual([tag, floor, true]);
+    // And the number the docs and the messages name is the constant.
+    expect(floor.join(".")).toBe("1.14.0");
+  });
+
+  it("refuses when a comparison cannot be made, instead of letting the version through", () => {
+    // The failure direction. With a floor leg that is not a number the
+    // comparison errors; an accept-only-if shape leaves the flag at 0.
+    const broken = validateScript.replace(/IG_SCANNER_FLOOR_MINOR=[0-9]+/, "IG_SCANNER_FLOOR_MINOR=x");
+    expect(broken).not.toBe(validateScript);
+    const run = runScript(broken, { version: "1.100.0", ...ON_PUSH }, PUSH_EVENT);
+    expect(run.status).toBe(1);
+    expect(run.stdout).toMatch(/on any event/);
+  });
+
+  it("writes the floor accept-only-if, after the pull-request rule", () => {
+    const code = validateScript
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("#"))
+      .join("\n");
+    const prRefuseAt = code.indexOf('"${IG_PR_VERSION_OK}" -ne 1');
+    const initAt = code.indexOf("IG_FLOOR_OK=0");
+    const refuseAt = code.indexOf('"${IG_FLOOR_OK}" -ne 1');
+    expect([prRefuseAt, initAt, refuseAt].every((i) => i !== -1)).toBe(true);
+    expect(initAt).toBeGreaterThan(prRefuseAt);
+    expect(refuseAt).toBeGreaterThan(initAt);
+    // The parse both comparisons read is outside the pull-request gate, or a
+    // push run would compare empty strings.
+    const parseAt = code.indexOf('IG_MAJOR="${BASH_REMATCH[1]}"');
+    const gateAt = code.indexOf('-n "${GITHUB_BASE_REF:-}"');
+    expect(parseAt).not.toBe(-1);
+    expect(parseAt).toBeLessThan(gateAt);
   });
 });
 

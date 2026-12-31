@@ -7,18 +7,115 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Behavior change:** a critical constraint or an out_of_scope item matched only by one loosely contained word of a longer rule no longer blocks (issue 227). "Do not change the authentication backends" used to soft-block a change to `django/contrib/auth/hashers.py`, because the path word `auth` is found inside `authentication`; it is now a possible match (`strength: "partial"`, score 0, exit 0). It is still reported: a passing `check` prints a `lowered:` line with the rule, the changed path and how to block on it, and the finding in the JSON carries a new optional field, `lowered_loose_word`, holding the rule word. No other field changes, and a run that blocks prints what it printed before. A path word that starts with the whole rule word counts as before ("Do not change the billing logic" still blocks on `src/billingservice/`), and so does a rule word that adds at most four characters to the path word ("lockfile" on `lock`), where a regular plural is treated as its singular ("Do not commit lockfiles", as a constraint, still blocks on `pnpm-lock.yaml`). The rule must have two or more words besides negations ("cannot", "won't", "isn't", with or without the apostrophe), action words ("modify", "refactor") and generic nouns ("flow", "logic"), so "Do not modify authentication", "Authentication cannot change" and "Authentication will not change" still block on `src/auth/`. **What this costs:** any other second word counts, whether or not it names a second thing, a filler noun such as "component" included, so these rules no longer block on a loose match; use `protected_paths`. On `src/auth/session.ts`: "Do not change payments or authentication", "Do not migrate authentication", "Do not rename authentication", "Protect authentication", "Do not change the authentication service", "Do not change the authentication middleware", "Do not change the authentication component", "Authentication is frozen" and "Do not change AuthenticationProvider" (camelCase is two words). On `src/auth/policy.ts`: "Do not change authorization rules". On `src/admin/users.ts`: "Do not change the administration panel". On `src/crypto/aes.ts`: "Do not change the cryptography primitives". On `infra/main.tf`: "Do not change infrastructure settings". On `deploy/prod/values.yaml`: "Do not change production secrets". On `src/repo/a.ts`: "Do not change the repository settings". A rule that names the changed file or writes out its path is not affected. The same match on a constraint of any other priority, or from a prose rules file, is lowered to partial too, and an `ac_divergence` finding that rested on such an out_of_scope match goes with it. Nothing new blocks, and finding fingerprints do not change. One exact word of a two-word rule still blocks. docs/cli-reference.md now says which words match.
+
+## [1.14.0] - 2026-12-30
+
+This release is numbered 1.14.0, a minor, as a stated exception to
+docs/release/stability-policy.md: by that policy's table part of it is a
+major, and the paragraph after this one says which part and why it ships as
+a minor anyway. It is not a patch, because it changes what is accepted and
+what a pull request is judged against. `--trust-base` and `--base` accept fewer names: a full
+commit id, a full ref name, a short name that is one branch and no tag, and
+`HEAD`, and every other spelling is exit 2 with a message that says what to
+pass. On a pull request the Action passes a commit id for both flags, and an
+open pull request goes red when the intent-guard rules on its base branch
+change, until it is updated from that branch. A project that is a submodule
+can no longer be judged from the outer repository's pull requests. The
+Action also refuses a `version` input below 1.14.0, on every event. The
+contract schema does not change, every contract that was valid stays valid,
+and no command or flag is removed. The ref shown in reports and JSON on a
+pull request is now a commit id.
+
+On the stability policy: its table gives a minor to new commands, flags and
+optional fields, and a major to removed commands, a breaking contract schema
+and a breaking programmatic API. This release does not fit the minor row:
+
+- Exported functions of `@vaultcompass/intent-guard-core` change in a
+  breaking way. `checkGate`, and `buildConductorReport` with it, refuse an
+  empty `trustBase` name, which used to mean ordinary mode, and
+  `readFileAtRef` throws where it returned null. By the table that is a
+  breaking programmatic API, and the release would be a major.
+- The spellings of `--base` and `--trust-base` that are now refused, and
+  the Action's `base` and `trust-base` inputs that carry them, are refused
+  with no release that warned first. The policy's Deprecation section gives
+  a deprecated flag one minor release of warnings; no flag is removed here,
+  so the table does not name this case, but the warning step was skipped.
+
+It ships as a minor anyway, and the policy is not changed to fit it. These
+are security fixes: each one narrows what the gate can be told to trust. A
+major would leave every caret range (`^1.13.1`) and every pin to the 1.x
+line on versions without them. Nothing else departs from the policy: no
+command or flag is removed and the contract schema is untouched.
+
+What a caller of the core API must do: for ordinary mode, leave `trustBase`
+out or pass `undefined`, never an empty string; and catch what
+`readFileAtRef` throws when git cannot read, taking null to mean only that
+the path is not a file at that ref. Both changes are in bold under Changed.
+Read the bold entries under Changed and Fixed before upgrading.
+
+Upgrading from 1.13.1: a workflow that uses the Action on `pull_request`
+with the default checkout, `fetch-depth: 0` and no `base`, `trust-base` or
+`version` input needs no change, and its open pull requests have to be
+updated from the base branch after the intent-guard rules there change. A
+workflow or script that calls the CLI should pass
+`refs/remotes/origin/<base branch>` or a full commit id for both flags; the
+first entry under Changed lists every spelling that is now refused and what
+to pass instead. A workflow that sets the Action's `version` input below
+1.14.0 should remove the input or raise it. A project that is a submodule
+runs intent-guard in the submodule's own repository.
+
 ### Added
 
 - `pnpm dogfood:local`, a maintainer script that runs `check --paths` from the CLI built in the working tree over a checked-in corpus (changed paths from ten public commits, plus hand-written edges) and, with `--compare`, exits non-zero with a per-case difference when a verdict, a judged path or a message differs from the recorded baseline (issue 94). It installs nothing and only reads the corpus. Nothing shipped in the package changes.
 
 ### Changed
 
-- **Behavior change:** a critical constraint or an out_of_scope item matched only by one loosely contained word of a longer rule no longer blocks (issue 227). "Do not change the authentication backends" used to soft-block a change to `django/contrib/auth/hashers.py`, because the path word `auth` is found inside `authentication`; it is now a possible match (`strength: "partial"`, score 0, exit 0). It is still reported: a passing `check` prints a `lowered:` line with the rule, the changed path and how to block on it, and the finding in the JSON carries a new optional field, `lowered_loose_word`, holding the rule word. No other field changes, and a run that blocks prints what it printed before. A path word that starts with the whole rule word counts as before ("Do not change the billing logic" still blocks on `src/billingservice/`), and so does a rule word that adds at most four characters to the path word ("lockfile" on `lock`), where a regular plural is treated as its singular ("Do not commit lockfiles", as a constraint, still blocks on `pnpm-lock.yaml`). The rule must have two or more words besides negations ("cannot", "won't", "isn't", with or without the apostrophe), action words ("modify", "refactor") and generic nouns ("flow", "logic"), so "Do not modify authentication", "Authentication cannot change" and "Authentication will not change" still block on `src/auth/`. **What this costs:** any other second word counts, whether or not it names a second thing, a filler noun such as "component" included, so these rules no longer block on a loose match; use `protected_paths`. On `src/auth/session.ts`: "Do not change payments or authentication", "Do not migrate authentication", "Do not rename authentication", "Protect authentication", "Do not change the authentication service", "Do not change the authentication middleware", "Do not change the authentication component", "Authentication is frozen" and "Do not change AuthenticationProvider" (camelCase is two words). On `src/auth/policy.ts`: "Do not change authorization rules". On `src/admin/users.ts`: "Do not change the administration panel". On `src/crypto/aes.ts`: "Do not change the cryptography primitives". On `infra/main.tf`: "Do not change infrastructure settings". On `deploy/prod/values.yaml`: "Do not change production secrets". On `src/repo/a.ts`: "Do not change the repository settings". A rule that names the changed file or writes out its path is not affected. The same match on a constraint of any other priority, or from a prose rules file, is lowered to partial too, and an `ac_divergence` finding that rested on such an out_of_scope match goes with it. Nothing new blocks, and finding fingerprints do not change. One exact word of a two-word rule still blocks. docs/cli-reference.md now says which words match.
+- **`--trust-base` and `--base` accept fewer names, and each is resolved once, to a commit id.** Accepted: a full commit id, a full ref name (`refs/remotes/origin/main`), a short name that is one branch and no tag (`origin/main`, `main`), and `HEAD`, each with parent steps after it (`~1`, `^2`). Everything else is now exit 2 with a message that says what to pass. Reports and JSON still show the name you gave. **If you pass one of these, change it.** This is every spelling the two flags refuse, with an example of each:
+  - A bare tag name: `v1.2.0`. Pass `refs/tags/v1.2.0`.
+  - A shortened commit id: `3f2a91c`. Pass the full id.
+  - A `git describe` name: `v1.2.0-3-g3f2a91c`. Pass the full commit id.
+  - `FETCH_HEAD`, `ORIG_HEAD`, `MERGE_HEAD`, `CHERRY_PICK_HEAD` and every other name in capitals that ends in `_HEAD`. Pass the full commit id; `git rev-parse FETCH_HEAD` prints it.
+  - `@` alone. Pass `HEAD`.
+  - Anything with `@{` in it, which covers upstreams and reflog positions: `@{u}`, `main@{upstream}`, `main@{1}`, `@{-1}`.
+  - The name of a remote alone: `origin`. Pass `refs/remotes/origin/main`.
+  - A name that starts with `heads/`, `tags/` or `remotes/`: `heads/main`, `tags/v1.2.0`, `remotes/origin/main`. Put `refs/` in front.
+  - A short branch name that only a remote has in this checkout: `main` where there is `refs/remotes/origin/main` and no local branch `main`. Pass `refs/remotes/origin/main`.
+  - A name written like a remote branch that is a local branch only: `origin/x` where the one match is `refs/heads/origin/x`. Pass `refs/heads/origin/x` if that branch is the one you mean.
+  - `origin/HEAD` or `refs/remotes/origin/HEAD` when it is an ordinary ref and not a symbolic one. Pass the full ref name of the branch.
+  - A short name more than one ref has: `release` where both `refs/heads/release` and `refs/tags/release` exist. The message lists them; pass the full ref name of one.
+  - A range, or anything else with `..` in it: `main..HEAD`, `origin/main...HEAD`.
+  - Anything with a colon in it: `main:config.yaml`, `:/fix typo`.
+  - Anything after the name other than parent steps (`~1`, `^2`) and `^{commit}`: `v1.2.0^{}`, `main^{tree}`, `main^{/fix}`, `main^@`, `main^!`.
+  - A name that starts with a dash: `-main`.
+  - A name with a blank, a control character or a backslash in it: `origin/ main`, `origin\main`.
+  - A commit id of the other hash length: 64 hex digits in a repository whose commit ids have 40, or 40 where they have 64.
+  - An empty value: `--base ""`. It was a usage error, exit 1, and is now exit 2.
+- **`--base` together with `--trust-base` is refused, exit 2, when the base is `HEAD` or has `HEAD`'s tree**, as `--trust-base` already was. `--base` alone may still be `HEAD`, and the run now says so in one line on stderr.
+- **On a pull request the Action passes a commit id for both flags**: the commit GitHub merged the pull request onto, or the event's base commit when that merge is not checked out, and no longer whatever the base branch is when the job runs. If the contract, `config.yaml` or the contracts archive on the base branch has changed since, the step exits 2 and asks for the branch to be updated. **An open pull request goes red when the intent-guard rules on its base branch change, until it is updated from that branch.** The ref shown in reports and JSON is that commit id. A workflow that sets no `base` or `trust-base` input needs no change, and an explicit input means what it did.
+- **The Action refuses a `version` input below 1.14.0 on every event**, where it refused one below the gate the tag ships on a pull request only. 1.14.0 is the first gate with the checks above, and an older one chosen through the input would run without them. The validate step exits 1 and names both numbers. Remove the `version` input, since the default is the gate the tag ships, or raise it to 1.14.0 or newer. The pull-request rule is unchanged. A workflow that stays on an older Action tag is not affected.
+- SECURITY.md names 1.14.x as the supported minor.
+- The sample workflows pass `refs/remotes/origin/<base branch>` instead of `origin/<base branch>` for both flags.
+- The control files and archived contracts of the trust base are read by the object id the tree listing gives. The git calls that read the base or list the change ignore replace refs, graft files and the commit-graph file, in the CLI and in the session hooks.
+- **`@vaultcompass/intent-guard-core`: an empty `trustBase` name is refused, and `readFileAtRef` throws when git cannot read.** `checkGate` and `buildConductorReport` take a `trustBase` that is a name or an already resolved base (`resolveRunBases`, `resolveTrustBase`). An empty `trustBase` name used to mean ordinary mode; leave the option out or pass `undefined` for that. `readFileAtRef` returns null only for a path that is not a file at that ref, where it returned null for every failure.
 - The CI gate pin and the intent-guard devDependency move to intent-guard 1.13.1, and the README Action example pins the v1.13.1 commit.
 - The guardrails job in CI runs the conductor Action at v1.3.1 (from v1.2.0), and the other family devDependencies move to what that release defaults to: conductor 1.3.1, dep-guard 0.23.1 and vault-guard 1.15.4. Nothing shipped in the package changes.
 - The guardrails job in CI runs the conductor Action at v1.4.0 (from v1.3.1), the conductor devDependency moves to 1.4.0, and the vault-guard devDependency moves to 1.15.5, one patch past the 1.15.4 that conductor 1.4.0 defaults to. dep-guard stays at 0.23.1. Nothing shipped in the package changes.
 - The development-only vite floor moves to 7.3.8 (GHSA-p4f5-76q4-ffq7, a network-exposed dev server permits remote code execution); the lockfile resolves vite 7.3.8. vite is used only by the test runner. Nothing shipped in the package changes.
 - `pnpm lint` checks the citations in docs/INVARIANTS.md (issue 172). Code there is now cited by name and tests by title instead of by line number, and in the citation forms CONTRIBUTING.md lists, a name or title that its file does not have, or a line number, fails the lint. Other wordings can pass unread, and the check shows that a cited name exists, not that it is the right one. Citations that had drifted to the wrong line now name the code their sentence describes. Nothing shipped in the package changes.
+
+### Fixed
+
+- **Only a directory with a `.git` is taken for the repository.** With a project root below the checkout root, every command that uses git (`check`, `report`, `drift --trust-base`, `freeze --yes`) and both session hooks now refuse, exit 2, a directory whose ordinary files are laid out like a repository, and name it. Every git call also passes `safe.bareRepository=explicit`. A linked worktree, a submodule checkout and a `GIT_DIR` in the environment work as before.
+- **With `--trust-base`, the project directory has to be the one that was named.** One reached through a symlink inside a git working tree, or one in a submodule, is exit 2. A symlink outside any repository is fine, and runs without `--trust-base` do not change. The Action checks its `project` input the same way; a checkout below the workspace root (`actions/checkout` with a `path`) is fine. **A project that is a submodule can no longer be judged from the outer repository's pull requests:** run intent-guard in the submodule's own repository. When the project is below the top of the repository and `PWD` does not name the working directory, one line on stderr names the directory that was judged.
+- **`--base` lists the changes since every merge base, not only one.** A history with merges in both directions can have several; the list is now the union, in the CLI and in the Stop hook. It can name more paths than before.
+- **A changed path whose name is not valid UTF-8 is exit 2**, printed escaped, for `--base` and `--staged`; `--paths` refuses a name that holds U+FFFD. Several such names used to count as one path. In the Stop hook such a name blocks every stop until the file is renamed, committed and staged files included, and the other paths are still judged. A non-ASCII name also blocks there when `iconv` is not on `PATH`.
+- **`--base` with `--trust-base` in a shallow repository is exit 2.** Check out with `fetch-depth: 0`. With `--base` alone the run says on stderr that the list may be incomplete.
+- A `config.yaml` at the trust base that is a symlink or a directory is refused, exit 2, as it is without `--trust-base`; it was read as the defaults or as text. An archived contract at the trust base that is not a usable file is one line and exit 2; it was a stack trace and exit 1.
+- **On an event with a pull request, the Action requires the checkout that `project` is in to contain the pull request's head commit**: as the commit checked out, as one of its parents, or in its history. Otherwise the step exits 2, with explicit `base` and `trust-base` inputs too.
+- `--staged` and the session hooks no longer take a tag named `HEAD` for the commit in a repository with no commit yet.
 
 ## [1.13.1] - 2026-12-20
 

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -10,6 +10,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { GIT_PINS } from "./base-ref.js";
+import { refuseCommittedRepository } from "./committed-repository.js";
 import { gitSpawnEnv } from "./git-env.js";
 
 /**
@@ -137,6 +139,13 @@ function realOrResolved(path: string): string {
   }
 }
 
+/** One git call in the project, with the pinned configuration and environment. */
+function runGit(projectRoot: string, args: string[]): SpawnSyncReturns<string> {
+  const env = gitSpawnEnv();
+  refuseCommittedRepository(projectRoot, env);
+  return spawnSync("git", [...GIT_PINS, ...args], { cwd: projectRoot, env, encoding: "utf8" });
+}
+
 /**
  * The hooks directory git uses in `projectRoot` when core.hooksPath is not
  * set, from `git rev-parse --git-path hooks`: `.git/hooks` in a main
@@ -145,11 +154,7 @@ function realOrResolved(path: string): string {
  * not answer.
  */
 function defaultGitHooksDir(projectRoot: string): { hooksDir: string; display: string } | null {
-  const result = spawnSync("git", ["rev-parse", "--git-path", "hooks"], {
-    cwd: projectRoot,
-    env: gitSpawnEnv(),
-    encoding: "utf8",
-  });
+  const result = runGit(projectRoot, ["rev-parse", "--git-path", "hooks"]);
   const out = result.status === 0 ? result.stdout.trim() : "";
   if (!out) return null;
   return { hooksDir: resolve(projectRoot, out), display: `${out}/pre-commit`.replace(/\\/g, "/") };
@@ -161,11 +166,7 @@ function defaultGitHooksDir(projectRoot: string): { hooksDir: string; display: s
  * and every linked worktree. Null when git does not answer.
  */
 function ownGitHooksDir(projectRoot: string): string | null {
-  const result = spawnSync("git", ["rev-parse", "--git-common-dir"], {
-    cwd: projectRoot,
-    env: gitSpawnEnv(),
-    encoding: "utf8",
-  });
+  const result = runGit(projectRoot, ["rev-parse", "--git-common-dir"]);
   const out = result.status === 0 ? result.stdout.trim() : "";
   return out ? join(resolve(projectRoot, out), "hooks") : null;
 }
@@ -183,18 +184,10 @@ export function resolveGitHooksDir(projectRoot: string): ResolvedHooksDir {
     displayHookPath: ".git/hooks/pre-commit",
     hooksPathConfig: null,
   };
-  const inside = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], {
-    cwd: projectRoot,
-    env: gitSpawnEnv(),
-    encoding: "utf8",
-  });
+  const inside = runGit(projectRoot, ["rev-parse", "--is-inside-work-tree"]);
   if (inside.status !== 0) return fallback;
 
-  const result = spawnSync("git", ["config", "--get", "core.hooksPath"], {
-    cwd: projectRoot,
-    env: gitSpawnEnv(),
-    encoding: "utf8",
-  });
+  const result = runGit(projectRoot, ["config", "--get", "core.hooksPath"]);
   const hooksPath = result.stdout?.trim() || "";
   if (!hooksPath) {
     const asked = defaultGitHooksDir(projectRoot);
@@ -350,11 +343,7 @@ export function installPreCommitHook(
   }
 
   let localizedHooksPath = false;
-  const insideWorkTree = spawnSync(
-    "git",
-    ["rev-parse", "--is-inside-work-tree"],
-    { cwd: projectRoot, env: gitSpawnEnv(), encoding: "utf8" },
-  );
+  const insideWorkTree = runGit(projectRoot, ["rev-parse", "--is-inside-work-tree"]);
   const usableGit = insideWorkTree.status === 0;
 
   let resolved: ResolvedHooksDir = usableGit
@@ -458,11 +447,7 @@ export function installPreCommitHook(
   }
 
   if (localize) {
-    const localized = spawnSync(
-      "git",
-      ["config", "core.hooksPath", resolved.hooksPathConfig as string],
-      { cwd: projectRoot, env: gitSpawnEnv(), encoding: "utf8" },
-    );
+    const localized = runGit(projectRoot, ["config", "core.hooksPath", resolved.hooksPathConfig as string]);
     if (localized.status !== 0) {
       // Git still reads the shared directory, so the hook just written here
       // would never run: put back what was there before.

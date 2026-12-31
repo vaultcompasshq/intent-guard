@@ -9,7 +9,7 @@
  * The trusted-base reads have the same exposure. So every git call disables
  * them, the same way the Stop hook does for its own git calls.
  *
- * Two parts, both environment only, so no git argument changes:
+ * Three parts, all environment only:
  * - GIT_NO_REPLACE_OBJECTS=1, the environment form of --no-replace-objects;
  * - core.useReplaceRefs=false passed through GIT_CONFIG_COUNT, because
  *   repository config setting core.useReplaceRefs=true would otherwise turn
@@ -17,7 +17,9 @@
  *   repository config. When the caller's GIT_CONFIG_COUNT is a plain
  *   non-negative integer, the entry is appended after the entries that count
  *   covers; otherwise the helper starts from index zero. A git older than 2.31 ignores these
- *   variables, and the first part still applies there.
+ *   variables, and the first part still applies there;
+ * - GIT_GRAFT_FILE naming a path that cannot exist, which git reads as no
+ *   grafts, so a commit's parents are the ones it records.
  */
 export function gitSpawnEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const raw = base.GIT_CONFIG_COUNT ?? "0";
@@ -25,6 +27,8 @@ export function gitSpawnEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.Proce
   return {
     ...base,
     GIT_NO_REPLACE_OBJECTS: "1",
+    // /dev/null is not a directory, so nothing can exist under it.
+    GIT_GRAFT_FILE: "/dev/null/intent-guard-no-grafts",
     [`GIT_CONFIG_KEY_${index}`]: "core.useReplaceRefs",
     [`GIT_CONFIG_VALUE_${index}`]: "false",
     GIT_CONFIG_COUNT: String(index + 1),
