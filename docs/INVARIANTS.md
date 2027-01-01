@@ -151,10 +151,10 @@ is written earlier in the same step.
 ## The action tag and the installed package can be different numbers
 
 They are not right now: the workflow example in README's "GitHub Action"
-section pins `vaultcompasshq/intent-guard` by commit SHA, with `# v1.13.1` as
+section pins `vaultcompasshq/intent-guard` by commit SHA, with `# v1.15.0` as
 a comment, and the paragraph after it says that
-`vaultcompasshq/intent-guard@v1.13.1` installs
-`@vaultcompass/intent-guard@1.13.1`,
+`vaultcompasshq/intent-guard@v1.15.0` installs
+`@vaultcompass/intent-guard@1.15.0`,
 because this release moved the action tag and the packages together. They
 diverged briefly at 1.5.3, an action-only tag documented under the
 CHANGELOG heading `[1.5.3] - 2026-09-20` that moved the workflow file without
